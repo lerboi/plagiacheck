@@ -1,29 +1,12 @@
 import type { Metadata } from "next"
 import Link from "next/link"
+import { ArrowRight, Check, Sparkles } from "lucide-react"
 import { Nav } from "@/components/nav"
-import {
-  Shield,
-  Brain,
-  Wand2,
-  RefreshCw,
-  FileText,
-  CheckCircle2,
-  Hash,
-  Image,
-  BarChart3,
-  ImagePlus,
-  PieChart,
-  Mic,
-  Volume2,
-  FileEdit,
-  FileAudio,
-  Sparkles,
-  ChevronRight,
-  Pen,
-  ImageIcon,
-  AudioLines,
-  type LucideIcon,
-} from "lucide-react"
+import { ToolDirectory } from "@/components/all-tools/ToolDirectory"
+import { ClosingCta } from "@/components/home/HomeSections"
+import { Eyebrow, HeroBackdrop } from "@/components/marketing/primitives"
+import { TokenPrimer } from "@/components/marketing/TokenPrimer"
+import { TOOL_CATEGORIES, TOOL_COUNT } from "@/lib/tools-catalog"
 
 export const metadata: Metadata = {
   title: "All Tools — Plagiacheck",
@@ -39,65 +22,13 @@ export const metadata: Metadata = {
   },
 }
 
-interface ToolCard {
-  name: string
-  href: string
-  icon: LucideIcon
-  desc: string
-  color: string
-  bgColor: string
-  isFree?: boolean
-  usesImageTokens?: boolean
-}
+const FREE_COUNT = TOOL_CATEGORIES.reduce((n, c) => n + c.tools.filter((t) => t.isFree).length, 0)
 
-interface CategoryBlock {
-  label: string
-  icon: LucideIcon
-  color: string
-  bgColor: string
-  tools: ToolCard[]
-}
-
-const CATEGORIES: CategoryBlock[] = [
-  {
-    label: "Writing Tools",
-    icon: Pen,
-    color: "text-blue-500",
-    bgColor: "bg-blue-500/10",
-    tools: [
-      { name: "Plagiarism Checker", href: "/plagiarism-checker", icon: Shield, desc: "Detect copied or reused text with sentence-level highlighting.", color: "text-blue-500", bgColor: "bg-blue-500/10" },
-      { name: "AI Detector", href: "/ai-detector", icon: Brain, desc: "Spot AI-generated writing with a sentence-by-sentence confidence breakdown.", color: "text-purple-500", bgColor: "bg-purple-500/10" },
-      { name: "AI Humanizer", href: "/ai-humanizer", icon: Wand2, desc: "Rewrite AI-flavoured text into natural-sounding human writing.", color: "text-pink-500", bgColor: "bg-pink-500/10" },
-      { name: "Paraphraser", href: "/paraphraser", icon: RefreshCw, desc: "Rewrite text in six modes — standard, fluency, formal, simple, creative, academic.", color: "text-cyan-500", bgColor: "bg-cyan-500/10" },
-      { name: "Summarizer", href: "/summarizer", icon: FileText, desc: "Condense long text into a paragraph or bullet points with adjustable length.", color: "text-green-500", bgColor: "bg-green-500/10" },
-      { name: "Grammar Checker", href: "/grammar-checker", icon: CheckCircle2, desc: "Catch grammar, spelling, and punctuation errors with explanations.", color: "text-emerald-500", bgColor: "bg-emerald-500/10" },
-      { name: "Word Counter", href: "/word-counter", icon: Hash, desc: "Count words, characters, paragraphs, and reading time. Free, no tokens.", color: "text-orange-500", bgColor: "bg-orange-500/10", isFree: true },
-    ],
-  },
-  {
-    label: "Image & Visual",
-    icon: ImageIcon,
-    color: "text-rose-500",
-    bgColor: "bg-rose-500/10",
-    tools: [
-      { name: "Image to Text", href: "/image-to-text", icon: Image, desc: "Extract text from photos, screenshots, and scanned documents.", color: "text-rose-500", bgColor: "bg-rose-500/10", usesImageTokens: true },
-      { name: "Infographic Generator", href: "/infographic-generator", icon: BarChart3, desc: "Turn any article or topic into a clean, deterministic SVG infographic.", color: "text-amber-500", bgColor: "bg-amber-500/10", usesImageTokens: true },
-      { name: "Thumbnail Generator", href: "/thumbnail-generator", icon: ImagePlus, desc: "Create 1200×630 cover images for blogs, videos, and social.", color: "text-violet-500", bgColor: "bg-violet-500/10", usesImageTokens: true },
-      { name: "Chart Generator", href: "/chart-generator", icon: PieChart, desc: "Generate bar, line, pie, flowchart, mindmap, timeline, or comparison charts.", color: "text-teal-500", bgColor: "bg-teal-500/10", usesImageTokens: true },
-    ],
-  },
-  {
-    label: "Voice & Audio",
-    icon: AudioLines,
-    color: "text-indigo-500",
-    bgColor: "bg-indigo-500/10",
-    tools: [
-      { name: "Speech to Text", href: "/speech-to-text", icon: Mic, desc: "Transcribe spoken audio to clean, punctuated text.", color: "text-indigo-500", bgColor: "bg-indigo-500/10" },
-      { name: "Text to Speech", href: "/text-to-speech", icon: Volume2, desc: "Read text aloud with adjustable rate and pitch. Free, no tokens.", color: "text-sky-500", bgColor: "bg-sky-500/10", isFree: true },
-      { name: "Voice to Essay", href: "/voice-to-essay", icon: FileEdit, desc: "Speak your draft; get back a structured, polished essay.", color: "text-sky-600", bgColor: "bg-sky-600/10" },
-      { name: "Audio Summarizer", href: "/audio-summarizer", icon: FileAudio, desc: "Summarize lectures, interviews, meetings, and podcasts into key points.", color: "text-orange-600", bgColor: "bg-orange-600/10" },
-    ],
-  },
+const STATS = [
+  { value: String(TOOL_COUNT), label: "tools" },
+  { value: String(TOOL_CATEGORIES.length), label: "categories" },
+  { value: String(FREE_COUNT), label: "always free" },
+  { value: "1", label: "chat that runs them all" },
 ]
 
 export default function AllToolsPage() {
@@ -105,103 +36,116 @@ export default function AllToolsPage() {
     <div className="min-h-screen bg-background">
       <Nav />
 
-      <header className="border-b border-border">
-        <div className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-14">
-          <p className="text-xs font-semibold uppercase tracking-widest text-violet-600 dark:text-violet-400">
-            Plagiacheck
-          </p>
-          <h1 className="mt-2 text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight leading-[1.1]">
-            All Tools
-          </h1>
-          <p className="mt-3 text-base text-muted-foreground max-w-2xl leading-relaxed">
-            Fifteen writing, image, and voice tools — plus PlagiaAI, the chat
-            assistant that runs them all for you. Pick a tool below, or just
-            ask PlagiaAI.
-          </p>
+      {/* Hero */}
+      <header className="relative -mt-14 overflow-hidden pt-14">
+        <HeroBackdrop intensity="subtle" />
+        <div className="relative mx-auto w-full max-w-screen-2xl px-4 pb-12 pt-14 sm:px-6 md:pb-16 md:pt-20 lg:px-8">
+          <div className="grid items-end gap-10 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+            <div>
+              <Eyebrow>Tool directory</Eyebrow>
+              <h1 className="mt-5 text-[40px] font-semibold leading-[1.02] tracking-[-0.04em] sm:text-6xl md:text-[68px]">
+                Every tool you need,{" "}
+                <span className="font-accent font-normal italic tracking-[-0.02em] text-gradient-brand">one account.</span>
+              </h1>
+              <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground md:text-lg">
+                Writing, image and voice tools that share one token balance — pick one below, or describe the job to
+                PlagiaAI and let it choose.
+              </p>
+            </div>
+
+            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-4 lg:grid-cols-2">
+              {STATS.map((s) => (
+                <div key={s.label} className="bg-card/80 px-5 py-4 backdrop-blur">
+                  <dt className="sr-only">{s.label}</dt>
+                  <dd>
+                    <span className="block text-3xl font-semibold tracking-tight tabular-nums">{s.value}</span>
+                    <span className="mt-0.5 block font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
+                      {s.label}
+                    </span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </div>
       </header>
 
-      <div className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
-        {/* PlagiaAI featured hero */}
-        <Link
-          href="/"
-          className="group block rounded-2xl border border-violet-200/60 dark:border-violet-800/60 bg-gradient-to-br from-violet-500/10 via-fuchsia-500/8 to-violet-500/10 hover:from-violet-500/15 hover:via-fuchsia-500/12 hover:to-violet-500/15 transition-all p-6 md:p-8 overflow-hidden relative"
-        >
-          <div className="flex items-start gap-4 md:gap-5">
-            <div className="shrink-0 p-3 rounded-2xl bg-violet-500/15 border border-violet-500/20">
-              <Sparkles className="h-6 w-6 text-violet-500" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-xl md:text-2xl font-bold">PlagiaAI</h2>
-                <span className="text-[10px] font-semibold px-2 py-0.5 bg-violet-500/20 text-violet-600 dark:text-violet-300 rounded-full leading-none">
-                  NEW
+      <main className="mx-auto w-full max-w-screen-2xl px-4 pb-8 sm:px-6 lg:px-8">
+        <PlagiaAiFeature />
+        <div className="mt-12">
+          <ToolDirectory />
+        </div>
+        <TokenPrimer className="mt-20 md:mt-28" />
+      </main>
+
+      <ClosingCta />
+    </div>
+  )
+}
+
+function PlagiaAiFeature() {
+  return (
+    <Link
+      href="/"
+      className="group ring-gradient relative grid overflow-hidden rounded-3xl bg-card/70 p-6 transition-colors hover:bg-card md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] md:gap-10 md:p-10"
+    >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-brand/20 blur-3xl"
+      />
+      <div className="relative flex flex-col justify-center">
+        <span className="inline-flex w-fit items-center gap-2 rounded-full border border-brand/25 bg-brand/10 px-2.5 py-1 text-xs font-medium text-brand-muted">
+          <Sparkles className="h-3.5 w-3.5" />
+          PlagiaAI
+        </span>
+        <h2 className="mt-4 text-2xl font-semibold tracking-[-0.03em] md:text-[34px] md:leading-[1.1]">
+          Not sure which tool?{" "}
+          <span className="font-accent font-normal italic">Just ask.</span>
+        </h2>
+        <p className="mt-3 max-w-md text-[15px] leading-relaxed text-muted-foreground">
+          PlagiaAI reads your request, runs the right tools — several in a row if needed — and explains what it found.
+          Attach an image, dictate by voice, or paste and type.
+        </p>
+        <span className="mt-6 inline-flex w-fit items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background transition-transform motion-safe:group-hover:translate-x-0.5">
+          Open PlagiaAI
+          <ArrowRight className="h-4 w-4" />
+        </span>
+      </div>
+
+      {/* Mini transcript */}
+      <div aria-hidden="true" className="relative mt-8 md:mt-0">
+        <div className="rounded-2xl border border-border/70 bg-background/80 p-4 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.5)] backdrop-blur md:p-5">
+          <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-foreground px-3.5 py-2.5 text-[13px] leading-relaxed text-background">
+            Check my essay for plagiarism, then rewrite anything that’s flagged in a formal tone.
+          </div>
+          <div className="mt-4 space-y-2">
+            {[
+              { name: "Plagiarism Checker", note: "2 passages flagged", hue: 217 },
+              { name: "Paraphraser · formal", note: "2 passages rewritten", hue: 189 },
+            ].map((step) => (
+              <div
+                key={step.name}
+                className="flex items-center gap-3 rounded-xl border border-border/70 bg-card px-3 py-2.5"
+              >
+                <span
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg"
+                  style={{ background: `hsl(${step.hue} 90% 60% / 0.14)`, color: `hsl(${step.hue} 85% 55%)` }}
+                >
+                  <Check className="h-3.5 w-3.5" />
+                </span>
+                <span className="whitespace-nowrap text-[13px] font-medium">{step.name}</span>
+                <span className="ml-auto hidden whitespace-nowrap font-mono text-[11px] text-muted-foreground min-[440px]:inline">
+                  {step.note}
                 </span>
               </div>
-              <p className="mt-1.5 text-sm md:text-base text-muted-foreground leading-relaxed max-w-2xl">
-                Chat with an AI assistant that picks the right tool, runs it,
-                and explains the result. Attach an image to OCR, dictate by
-                voice, or just type what you want done.
-              </p>
-              <span className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-violet-600 dark:text-violet-400 group-hover:gap-1.5 transition-all">
-                Try PlagiaAI
-                <ChevronRight className="h-4 w-4" />
-              </span>
-            </div>
+            ))}
           </div>
-        </Link>
-
-        {/* Categories */}
-        {CATEGORIES.map((category) => (
-          <section key={category.label} aria-labelledby={`cat-${category.label}`}>
-            <div className="flex items-center gap-2.5 mb-4">
-              <div className={`p-1.5 rounded-md ${category.bgColor}`}>
-                <category.icon className={`h-4 w-4 ${category.color}`} />
-              </div>
-              <h2
-                id={`cat-${category.label}`}
-                className="text-xs font-semibold uppercase tracking-widest text-muted-foreground"
-              >
-                {category.label}
-              </h2>
-            </div>
-
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {category.tools.map((tool) => (
-                <Link
-                  key={tool.name}
-                  href={tool.href}
-                  className="group rounded-xl border border-border p-4 hover:border-foreground/20 hover:bg-accent/40 transition-[background-color,border-color,transform] duration-150 motion-safe:hover:-translate-y-0.5"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className={`p-2 rounded-lg ${tool.bgColor} shrink-0 transition-transform motion-safe:group-hover:scale-110`}>
-                      <tool.icon className={`h-4 w-4 ${tool.color}`} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h3 className="text-sm font-semibold">{tool.name}</h3>
-                        {tool.isFree && (
-                          <span className="text-[9px] font-semibold px-1.5 py-0.5 bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300 rounded-full leading-none">
-                            FREE
-                          </span>
-                        )}
-                        {tool.usesImageTokens && (
-                          <span className="text-[9px] font-semibold px-1.5 py-0.5 bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-300 rounded-full leading-none">
-                            IMG
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
-                        {tool.desc}
-                      </p>
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </section>
-        ))}
+          <p className="mt-4 text-[13px] leading-relaxed text-muted-foreground">
+            Two passages closely matched published sources. I’ve rewritten both in a formal register — the rest of your
+            essay reads as original.
+          </p>
+        </div>
       </div>
-    </div>
+    </Link>
   )
 }
