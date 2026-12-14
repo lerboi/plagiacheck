@@ -4,11 +4,12 @@ import { useState } from "react"
 import { createClientComponentClient } from "@supabase/auth-helpers-nextjs"
 import Link from "next/link"
 import { Nav } from "@/components/nav"
+import { HeroBackdrop } from "@/components/marketing/primitives"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
-import { Mail, AlertCircle, CheckCircle, Loader2, ArrowLeft } from "lucide-react"
+import { Mail, AlertCircle, CheckCircle, Loader2, ArrowLeft, KeyRound } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 
 export default function ForgotPasswordPage() {
@@ -52,37 +53,41 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen">
+    <div className="relative min-h-screen overflow-hidden">
       <Nav />
-      <div className="container mx-auto px-4 py-16">
+      <HeroBackdrop intensity="subtle" />
+      <div className="relative container mx-auto px-4 py-16 md:py-24">
         <motion.div
           className="max-w-md mx-auto"
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4 }}
         >
-          <Card className="shadow-2xl border-0 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl">
-            <CardHeader className="space-y-2">
-              <CardTitle className="text-2xl font-bold">Reset your password</CardTitle>
+          <Card className="rounded-3xl border-border bg-card/85 shadow-[0_40px_80px_-40px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+            <CardHeader className="space-y-2 p-7 pb-4 sm:p-8 sm:pb-4">
+              <span className="mb-2 inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-brand/25 bg-brand/10">
+                <KeyRound className="h-5 w-5 text-brand" />
+              </span>
+              <CardTitle className="text-[26px] font-semibold tracking-[-0.03em]">Reset your password</CardTitle>
               <CardDescription>
                 Enter the email you used to sign up and we&apos;ll send you a reset link.
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-7 pt-2 sm:p-8 sm:pt-2">
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div className="space-y-2">
                   <Label htmlFor="forgot-email" className="text-sm font-medium">
                     Email
                   </Label>
                   <div className="relative">
-                    <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                    <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       id="forgot-email"
                       type="email"
                       placeholder="you@example.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="pl-10 h-12 border-2 focus:border-blue-500"
+                      className="pl-10 h-11 rounded-xl bg-background/60"
                       required
                     />
                   </div>
@@ -118,7 +123,7 @@ export default function ForgotPasswordPage() {
 
                 <Button
                   type="submit"
-                  className="w-full h-12 bg-gradient-to-r from-blue-400 to-blue-600 hover:from-blue-500 hover:to-blue-700 text-white font-semibold"
+                  className="w-full h-11 rounded-full bg-brand text-brand-foreground font-semibold shadow-brand-glow hover:bg-brand/90"
                   disabled={isLoading}
                 >
                   {isLoading ? (

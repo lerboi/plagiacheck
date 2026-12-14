@@ -17,7 +17,7 @@ A Next.js 15 (App Router) writing-tools SaaS at `https://www.plagiacheck.online/
 ## Two-minute mental model
 
 1. User signs in via Supabase (`/signin`). New rows seeded with 1000 text tokens.
-2. User picks a tool from the categorized nav mega-menu (`components/nav.tsx`). Pages live at `app/<tool>/page.tsx`.
+2. User picks a tool from the categorized nav tools menu (`components/nav.tsx`, rendered from `lib/tools-catalog.ts`). Pages live at `app/<tool>/page.tsx`.
 3. Tool calls an API route (`app/api/.../route.ts`) which:
    - validates the Supabase JWT (Bearer header) via `lib/server-auth.ts`
    - atomically deducts tokens via Supabase RPCs (`lib/server-tokens.ts`)

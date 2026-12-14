@@ -57,5 +57,5 @@ After the result is sent, `recordToolUse({ tool: 'plagiarism', ... })` writes to
 
 - **Don't break the SSE format.** The client parses lines that start with `data: ` and split on `\n`. Maintain the `data: <json>\n\n` envelope.
 - **Don't drop the algorithmic fallback** without the user's say-so — it's the safety net when the AI provider is rate-limited or down — and on Gemini's free tier the daily quota makes that a routine event, not an edge case.
-- The home page also showcases all 9 user-facing tools in a tools grid (`tools` array in `app/page.tsx`). Editing the home page often means editing that grid too.
+- The home page marketing sections (`components/home/*`, `components/plagia-ai/OneChatAllTools.tsx`) render tools from `lib/tools-catalog.ts`; there is no separate `tools` array in `app/page.tsx`.
 - Max input is 50,000 characters (`MAX_INPUT_LENGTH`).

@@ -7,10 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Eye, EyeOff, CheckCircle, AlertCircle, Loader2, Sparkles, WifiOff, RefreshCw } from 'lucide-react';
+import { Eye, EyeOff, CheckCircle, AlertCircle, Loader2, WifiOff, RefreshCw, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SupabaseClient } from '@supabase/auth-helpers-nextjs';
-import { PiLetterCircleP } from 'react-icons/pi';
+import { AuthShowcase } from '@/components/auth/AuthShowcase';
+import { LogoMark, Wordmark } from '@/components/brand/Logo';
 
 function AuthForm({
   email,
@@ -168,59 +169,35 @@ function AuthForm({
        form panel (this is the page's only scroller). dvh ends it at the real
        visible edge. */
     <div className="fixed inset-x-0 top-0 h-screen-dvh flex z-40">
-      {/* Left dark branding panel */}
-      <div className="hidden lg:flex lg:w-2/5 xl:w-[42%] flex-col justify-between p-10 xl:p-14 bg-slate-900 text-white">
-        <Link href="/" className="flex items-center gap-2.5 w-fit">
-          <div className="h-8 w-8 rounded-full text-blue-400 scale-[170%] flex items-center justify-center">
-            <PiLetterCircleP />
-          </div>
-          <span className="font-bold text-lg ml-1">plagiacheck</span>
-        </Link>
-
-        <div className="space-y-6">
-          <div className="space-y-3">
-            <h2 className="text-4xl xl:text-5xl font-bold leading-tight tracking-tight">
-              Write with<br />confidence.
-            </h2>
-            <p className="text-slate-400 text-base leading-relaxed max-w-xs">
-              Plagiarism detection, AI tools, and writing assistance — built for students and professionals.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {["Plagiarism Checker", "AI Detector", "Grammar Fixer", "Paraphraser"].map((f) => (
-              <span
-                key={f}
-                className="text-xs px-3 py-1.5 rounded-full bg-white/10 text-slate-300 border border-white/10"
-              >
-                {f}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        <p className="text-xs text-slate-500">© {new Date().getFullYear()} Plagiacheck</p>
-      </div>
+      {/* Left brand panel */}
+      <AuthShowcase className="hidden lg:flex lg:w-[44%] xl:w-[46%] p-10 xl:p-14" />
 
       {/* Right form panel — overflow-y-auto must NOT be on the same flex container
            that does align-items:center, or tall content gets top-clipped and
            unreachable. Pattern: outer flex-1 clips, inner min-h-full centers. */}
-      <div className="flex-1 bg-background overflow-y-auto">
-        <div className="min-h-full flex flex-col items-center justify-center py-10 px-6 sm:px-10">
+      <div className="relative flex-1 bg-background overflow-y-auto">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-dots opacity-40 mask-radial" />
+        <Link
+          href="/"
+          className="absolute right-5 top-5 z-10 hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:inline-flex"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to home
+        </Link>
+        <div className="relative min-h-full flex flex-col items-center justify-center py-10 px-6 sm:px-10">
         <div className="w-full max-w-[420px] space-y-8">
           {/* Mobile logo */}
-          <Link href="/" className="flex lg:hidden items-center gap-2 w-fit">
-            <div className="h-7 w-7 rounded-full text-blue-400 scale-[170%] flex items-center justify-center">
-              <PiLetterCircleP />
-            </div>
-            <span className="font-bold ml-1">plagiacheck</span>
+          <Link href="/" aria-label="Plagiacheck home" className="flex lg:hidden items-center gap-2.5 w-fit">
+            <LogoMark />
+            <Wordmark />
           </Link>
 
           {/* Header */}
-          <div className="space-y-1">
-            <h1 className="text-2xl font-bold tracking-tight">
+          <div className="space-y-2">
+            <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.035em]">
               {activeTab === 'register' ? 'Create your account' : 'Welcome back'}
             </h1>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-[15px] text-muted-foreground">
               {activeTab === 'register'
                 ? 'Start with 1,000 free tokens'
                 : 'Sign in to your account to continue'}
@@ -229,9 +206,9 @@ function AuthForm({
 
           {/* Tabs */}
           <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
-            <TabsList className="w-full grid grid-cols-2 h-10 p-1 bg-muted rounded-lg mb-6">
-              <TabsTrigger value="signin" className="rounded-md text-sm">Sign In</TabsTrigger>
-              <TabsTrigger value="register" className="rounded-md text-sm">Create Account</TabsTrigger>
+            <TabsList className="w-full grid grid-cols-2 h-11 p-1 bg-muted/70 border border-border/60 rounded-full mb-6">
+              <TabsTrigger value="signin" className="rounded-full text-sm data-[state=active]:shadow-sm">Sign in</TabsTrigger>
+              <TabsTrigger value="register" className="rounded-full text-sm data-[state=active]:shadow-sm">Create account</TabsTrigger>
             </TabsList>
 
             {/* Sign in tab */}
@@ -245,7 +222,7 @@ function AuthForm({
                     placeholder="you@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="h-11"
+                    className="h-11 rounded-xl bg-card/80"
                     required
                   />
                 </div>
@@ -255,7 +232,7 @@ function AuthForm({
                     <Label htmlFor="signin-password" className="text-sm font-medium">Password</Label>
                     <Link
                       href="/forgot-password"
-                      className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+                      className="text-xs font-medium text-brand-muted underline-offset-4 hover:underline"
                     >
                       Forgot password?
                     </Link>
@@ -267,14 +244,14 @@ function AuthForm({
                       placeholder="Enter your password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="h-11 pr-10"
+                      className="h-11 rounded-xl bg-card/80 pr-10"
                       required
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
                       aria-label={showPassword ? "Hide password" : "Show password"}
-                      className="absolute right-3 top-3 text-muted-foreground hover:text-foreground transition-colors"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground transition-colors"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -321,7 +298,7 @@ function AuthForm({
 
                 <Button
                   type="submit"
-                  className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white font-semibold"
+                  className="w-full h-11 rounded-full bg-brand text-brand-foreground font-semibold shadow-brand-glow hover:bg-brand/90"
                   disabled={isLoading}
                 >
                   {isLoading ? (
@@ -330,7 +307,7 @@ function AuthForm({
                       Signing in...
                     </>
                   ) : (
-                    'Sign In'
+                    'Sign in'
                   )}
                 </Button>
               </form>
@@ -347,7 +324,7 @@ function AuthForm({
                     placeholder="you@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="h-11"
+                    className="h-11 rounded-xl bg-card/80"
                     required
                   />
                 </div>
@@ -361,14 +338,14 @@ function AuthForm({
                       placeholder="Create a password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="h-11 pr-10"
+                      className="h-11 rounded-xl bg-card/80 pr-10"
                       required
                     />
                     <button
                       type="button"
                       onClick={() => setShowRegisterPassword(!showRegisterPassword)}
                       aria-label={showRegisterPassword ? "Hide password" : "Show password"}
-                      className="absolute right-3 top-3 text-muted-foreground hover:text-foreground transition-colors"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground transition-colors"
                     >
                       {showRegisterPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -429,7 +406,7 @@ function AuthForm({
 
                 <Button
                   type="submit"
-                  className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white font-semibold"
+                  className="w-full h-11 rounded-full bg-brand text-brand-foreground font-semibold shadow-brand-glow hover:bg-brand/90"
                   disabled={isLoading}
                 >
                   {isLoading ? (
@@ -438,9 +415,15 @@ function AuthForm({
                       Creating account...
                     </>
                   ) : (
-                    'Create Account'
+                    'Create account'
                   )}
                 </Button>
+                <p className="text-center text-xs leading-relaxed text-muted-foreground">
+                  By creating an account you agree to our{' '}
+                  <Link href="/terms" className="underline underline-offset-2 hover:text-foreground">Terms</Link>
+                  {' '}and{' '}
+                  <Link href="/privacy" className="underline underline-offset-2 hover:text-foreground">Privacy Policy</Link>.
+                </p>
               </form>
             </TabsContent>
           </Tabs>

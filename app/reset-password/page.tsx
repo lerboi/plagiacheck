@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation"
 import { createClientComponentClient } from "@supabase/auth-helpers-nextjs"
 import Link from "next/link"
 import { Nav } from "@/components/nav"
+import { HeroBackdrop } from "@/components/marketing/primitives"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
-import { Lock, Eye, EyeOff, AlertCircle, CheckCircle, Loader2 } from "lucide-react"
+import { Lock, Eye, EyeOff, AlertCircle, CheckCircle, Loader2, ShieldCheck } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 
 export default function ResetPasswordPage() {
@@ -109,23 +110,27 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen">
+    <div className="relative min-h-screen overflow-hidden">
       <Nav />
-      <div className="container mx-auto px-4 py-16">
+      <HeroBackdrop intensity="subtle" />
+      <div className="relative container mx-auto px-4 py-16 md:py-24">
         <motion.div
           className="max-w-md mx-auto"
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4 }}
         >
-          <Card className="shadow-2xl border-0 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl">
-            <CardHeader className="space-y-2">
-              <CardTitle className="text-2xl font-bold">Set a new password</CardTitle>
+          <Card className="rounded-3xl border-border bg-card/85 shadow-[0_40px_80px_-40px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+            <CardHeader className="space-y-2 p-7 pb-4 sm:p-8 sm:pb-4">
+              <span className="mb-2 inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-brand/25 bg-brand/10">
+                <ShieldCheck className="h-5 w-5 text-brand" />
+              </span>
+              <CardTitle className="text-[26px] font-semibold tracking-[-0.03em]">Set a new password</CardTitle>
               <CardDescription>
                 Enter your new password below.
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-7 pt-2 sm:p-8 sm:pt-2">
               {hasRecoverySession === null ? (
                 <div
                   className="flex flex-col items-center justify-center gap-3 py-8"
@@ -145,7 +150,7 @@ export default function ResetPasswordPage() {
                       This page can only be opened from the password reset link in your email. If your link has expired, request a new one.
                     </p>
                   </div>
-                  <Button asChild className="w-full" variant="outline">
+                  <Button asChild className="w-full rounded-full" variant="outline">
                     <Link href="/forgot-password">Request a new reset link</Link>
                   </Button>
                 </div>
@@ -156,20 +161,20 @@ export default function ResetPasswordPage() {
                       New password
                     </Label>
                     <div className="relative">
-                      <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                      <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                       <Input
                         id="new-password"
                         type={showPassword ? "text" : "password"}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        className="pl-10 pr-10 h-12 border-2 focus:border-blue-500"
+                        className="pl-10 pr-10 h-11 rounded-xl bg-background/60"
                         required
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
                         aria-label={showPassword ? "Hide password" : "Show password"}
-                        className="absolute right-3 top-3 text-muted-foreground hover:text-foreground"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                       >
                         {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </button>
@@ -181,13 +186,13 @@ export default function ResetPasswordPage() {
                       Confirm password
                     </Label>
                     <div className="relative">
-                      <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                      <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                       <Input
                         id="confirm-password"
                         type={showPassword ? "text" : "password"}
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
-                        className="pl-10 h-12 border-2 focus:border-blue-500"
+                        className="pl-10 h-11 rounded-xl bg-background/60"
                         required
                       />
                     </div>
@@ -223,7 +228,7 @@ export default function ResetPasswordPage() {
 
                   <Button
                     type="submit"
-                    className="w-full h-12 bg-gradient-to-r from-blue-400 to-blue-600 hover:from-blue-500 hover:to-blue-700 text-white font-semibold"
+                    className="w-full h-11 rounded-full bg-brand text-brand-foreground font-semibold shadow-brand-glow hover:bg-brand/90"
                     disabled={isLoading}
                   >
                     {isLoading ? (

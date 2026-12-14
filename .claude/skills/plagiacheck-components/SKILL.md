@@ -14,11 +14,11 @@ The component tree is split into three layers:
 
 | File | What it does |
 |------|--------------|
-| `nav.tsx` | Top nav with the **3-category Tools mega-menu** (Writing / Image & Visual / Voice & Audio), token badge, profile dropdown, mobile drawer |
+| `nav.tsx` | Scroll-aware top nav: logo, full-width **Tools sheet** (featured PlagiaAI card + 3 category columns), token badge, profile dropdown, mobile sheet. Renders from `lib/tools-catalog.ts` |
 | `Hero.tsx` | Marketing hero (used in some pages) |
-| `FAQ.tsx` | Accordion-based FAQ block, used at the bottom of every tool page |
+| `FAQ.tsx` | Two-column accordion FAQ used at the bottom of every tool page; accepts `items`, `title`, `description`, `width` (`wide` for tool pages, `narrow` for marketing pages) |
 | `FeatureShowcase.tsx` | "Features" grid section |
-| `footer.tsx` | Site footer |
+| `footer.tsx` | Site footer (category columns rendered from `lib/tools-catalog.ts`) |
 | `PageSkeleton.tsx` | Loading skeleton wrapper |
 | `plagiarism-results.tsx` | Used only by the home page — renders the plagiarism score + matches |
 | `theme-provider.tsx` | Wraps `next-themes` provider; default theme is dark |
@@ -26,18 +26,30 @@ The component tree is split into three layers:
 | `tool-page-header.tsx` | Title + description + icon + category pill at the top of each tool page |
 | `tool-signin-prompt.tsx` | "Sign in to use this tool" inline card shown when an unauthenticated user clicks a tool action |
 
-## Categorized nav structure
+## Tool catalog (source of truth)
 
-`components/nav.tsx` defines `toolCategories` — the source of truth for the mega-menu. It has 3 categories:
+`lib/tools-catalog.ts` exports `TOOL_CATEGORIES`, `ALL_TOOLS`, `TOOL_COUNT`, `findTool(slug)` and `categoryOf(slug)`. The nav tools sheet, mobile menu, footer, `/all-tools` directory, home page sections, pricing "included tools" panel, 404 page and `ToolPageHeader` (breadcrumb, accent hue, token chips) all render from it. It has 3 categories (`writing`, `visual`, `voice`):
 
-- **Writing Tools** (7): Plagiarism Checker, AI Detector, AI Humanizer, Paraphraser, Summarizer, Grammar Checker, Word Counter
-- **Image & Visual** (4): Image to Text, Infographic Generator, Thumbnail Generator, Chart Generator (all marked `usesImageTokens: true`)
-- **Voice & Audio** (4): Speech to Text, Text to Speech (`isFree: true`), Voice to Essay, Audio Summarizer
+- **Writing Tools** (7): Plagiarism Checker, AI Detector, AI Humanizer, Paraphraser, Summarizer, Grammar Checker, Word Counter (`isFree`)
+- **Image & Visual** (4): Image to Text, Infographic Generator, Thumbnail Generator, Chart Generator (all `usesImageTokens`)
+- **Voice & Audio** (4): Speech to Text, Text to Speech (`isFree`), Voice to Essay, Audio Summarizer
+
+Each entry has `slug`, `name`, `href`, `icon` (lucide-react), `short` (menu blurb), `desc` (card sentence), `color`, `bgColor`, `ringColor`, `hue` (HSL hue for tinted glows) and optional `isFree` / `usesImageTokens`.
 
 When you add a new tool:
-1. Add a page at `app/<tool>/page.tsx`.
-2. Add an entry to the appropriate category in `nav.tsx` with `name`, `href`, `icon` (lucide-react), `desc`, `color`, `bgColor`, plus optional `isFree` / `usesImageTokens` flags.
-3. Add it to the home-page `tools` array in `app/page.tsx` if you want it on the public showcase grid (only the most prominent 9 are shown).
+1. Add a page at `app/<tool>/page.tsx` (skeleton below).
+2. Add one entry to the right category in `lib/tools-catalog.ts`. Everything else picks it up.
+3. If it uses image tokens, add its fixed price to `IMAGE_COST` in `components/all-tools/ToolDirectory.tsx` (display mirror of `lib/server-tokens.ts`).
+
+## Design system
+
+- Fonts: Geist (`font-sans`), Geist Mono (`font-mono`, used for eyebrows/labels), Instrument Serif (`.font-accent`, italic accent words in headlines).
+- Colours: one brand violet (`bg-brand`, `text-brand`, `text-brand-muted`) and a highlighter yellow (`.marker`, `.marker-animate`). Theme tokens live in `app/globals.css`.
+- Utilities in `app/globals.css`: `.surface`, `.ring-gradient`, `.bg-grid`, `.bg-dots`, `.bg-noise`, `.mask-radial`, `.text-gradient-brand`, `.shadow-brand-glow`, `.kbd`, `.prose-legal`.
+- Brand: `components/brand/Logo.tsx` (`LogoMark`, `Wordmark`, `Logo`).
+- Marketing primitives: `components/marketing/primitives.tsx` (`Eyebrow`, `Pill`, `SectionHeading`, `HeroBackdrop`, `HairlineLabel`) and `components/marketing/TokenPrimer.tsx`.
+- Home sections: `components/home/FeatureBento.tsx`, `components/home/HomeSections.tsx` (`ToolMarquee`, `HowItWorks`, `Audiences`, `PrivacyBand`, `ClosingCta`), `components/home/home-faq.ts`.
+- Other pages: `components/all-tools/ToolDirectory.tsx` (search + filter), `components/auth/AuthShowcase.tsx` (sign-in brand panel), `components/legal/LegalLayout.tsx` + `LegalToc.tsx` (terms/privacy).
 
 ## Tool-page primitives
 
@@ -71,7 +83,7 @@ Don't deviate from this without a strong reason — consistency across the 14+ t
 | Path | Purpose |
 |------|---------|
 | `components/PricingPage/CustomPlanSlider.tsx` | The "custom token amount" slider on `/pricing` |
-| `components/PricingPage/TrustSection.tsx` | Testimonials/trust block |
+| `components/PricingPage/TrustSection.tsx` | Legacy testimonials/stats block. **No longer rendered**: its stats and testimonials were unverified |
 | `components/Billing/Badge.tsx` | Payment status badges (paid/past-due/canceled) on `/billing` |
 | `components/Profile/Avatar.tsx` | User avatar with initials fallback |
 | `components/Profile/ProfileDropdown.tsx` | The user menu in the nav |
@@ -86,6 +98,6 @@ Configured via `components.json` with the `@/` path alias. To add a new shadcn c
 
 ## Common edits
 
-- **Restyle the nav menu:** edit `components/nav.tsx`. The mega-menu width is hardcoded at `w-[680px]` and lays out 3 columns of tool links.
-- **Change the FAQ:** edit `components/FAQ.tsx`. The questions are defined inline as an array of `{ q, a }` objects.
+- **Restyle the nav menu:** edit `components/nav.tsx`. The tools sheet is full-width under the bar, grid `[1.05fr_1fr_1fr_1fr]` (PlagiaAI card + 3 category columns).
+- **Change the FAQ:** edit `components/FAQ.tsx` (default `faqs` array of `{ question, answer }`), or pass `items` from the page.
 - **Add a new shadcn primitive:** put it in `components/ui/` and follow the existing forwardRef + cva patterns.

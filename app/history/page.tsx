@@ -231,20 +231,33 @@ export default function HistoryPage() {
     <div className="min-h-screen bg-background">
       <Nav />
 
-      <section className="container mx-auto px-4 py-12">
+      <section className="relative mx-auto w-full max-w-5xl px-4 py-12 sm:px-6 md:py-16 lg:px-8">
         <motion.div
           className="w-full"
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4 }}
         >
-          <div className="mb-8">
-            <h1 className="text-3xl md:text-4xl font-bold tracking-tight">
-              Your Activity
-            </h1>
-            <p className="text-muted-foreground mt-2">
-              Recent tool runs and their results.
-            </p>
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-border/60 pb-8">
+            <div>
+              <p className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
+                <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
+                History
+              </p>
+              <h1 className="mt-4 text-4xl font-semibold tracking-[-0.04em] md:text-5xl">
+                Your <span className="font-accent font-normal italic">activity</span>
+              </h1>
+              <p className="mt-3 text-muted-foreground">
+                Recent tool runs and their results.
+              </p>
+            </div>
+            <Link
+              href="/all-tools"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              Browse tools
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3 mb-6">
@@ -252,7 +265,7 @@ export default function HistoryPage() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search input or output..."
-                className="pl-9"
+                className="h-10 rounded-full bg-card/70 pl-9"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -264,7 +277,7 @@ export default function HistoryPage() {
                 setPage(0)
               }}
             >
-              <SelectTrigger className="sm:w-56">
+              <SelectTrigger className="h-10 rounded-full bg-card/70 sm:w-56">
                 <SelectValue placeholder="All tools" />
               </SelectTrigger>
               <SelectContent>
@@ -279,7 +292,7 @@ export default function HistoryPage() {
           </div>
 
           {error && (
-            <Card className="p-6 mb-6 border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-900/20">
+            <Card className="p-6 mb-6 rounded-2xl border-red-500/30 bg-red-500/10">
               <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
             </Card>
           )}
@@ -289,8 +302,10 @@ export default function HistoryPage() {
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
           ) : rows.length === 0 ? (
-            <Card className="p-12 text-center border-dashed">
-              <Clock className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
+            <Card className="rounded-3xl border-dashed bg-card/50 p-12 text-center">
+              <span className="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-background">
+                <Clock className="h-5 w-5 text-muted-foreground" />
+              </span>
               <h3 className="font-semibold text-lg">
                 {search.trim() || filter !== "all"
                   ? "No matches for your search"
@@ -302,7 +317,7 @@ export default function HistoryPage() {
                   : "Your tool runs will show up here."}
               </p>
               {!search.trim() && filter === "all" && (
-                <Button asChild>
+                <Button asChild className="rounded-full">
                   <Link href="/">
                     Try a tool
                     <ArrowRight className="h-4 w-4 ml-1" />
@@ -329,7 +344,7 @@ export default function HistoryPage() {
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: i * 0.02 }}
                     >
-                      <Card className="p-5">
+                      <Card className="rounded-2xl p-5 transition-colors hover:border-foreground/15">
                         <div className="flex items-start gap-4">
                           <div
                             className={`flex-shrink-0 w-10 h-10 ${meta.bg} rounded-xl flex items-center justify-center`}

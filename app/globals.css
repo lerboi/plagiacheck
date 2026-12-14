@@ -296,6 +296,12 @@
   .prose-legal li {
     @apply text-[15px] leading-7 text-muted-foreground;
   }
+  .prose-legal > p {
+    @apply my-4;
+  }
+  .prose-legal > :first-child {
+    @apply mt-0;
+  }
   .prose-legal ul {
     @apply my-3 list-disc space-y-1.5 pl-5 marker:text-muted-foreground/50;
   }
