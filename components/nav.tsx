@@ -1,6 +1,5 @@
 "use client"
 
-import { PiLetterCircleP } from "react-icons/pi"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -10,56 +9,22 @@ import {
   X,
   ChevronDown,
   ChevronRight,
-  Shield,
-  Brain,
-  Wand2,
-  RefreshCw,
-  FileText,
-  CheckCircle2,
-  Hash,
+  ArrowRight,
   History,
   LayoutGrid,
   CreditCard,
   Coins,
-  Image,
-  Mic,
-  BarChart3,
-  ImagePlus,
-  PieChart,
-  Volume2,
-  FileEdit,
-  FileAudio,
-  Pen,
   ImageIcon,
-  AudioLines,
   Sparkles,
-  type LucideIcon,
 } from "lucide-react"
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, type ReactNode } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { createClientComponentClient } from "@supabase/auth-helpers-nextjs"
 import type { User } from "@supabase/auth-helpers-nextjs"
 import { ThemeToggle, ThemeMenuRow } from "./theme-toggle"
 import { ProfileDropdown } from "@/components/Profile/ProfileDropdown"
-
-interface Tool {
-  name: string
-  href: string
-  icon: LucideIcon
-  desc: string
-  color: string
-  bgColor: string
-  isFree?: boolean
-  usesImageTokens?: boolean
-}
-
-interface ToolCategory {
-  label: string
-  icon: LucideIcon
-  color: string
-  bgColor: string
-  tools: Tool[]
-}
+import { Logo } from "@/components/brand/Logo"
+import { TOOL_CATEGORIES, TOOL_COUNT, type CatalogCategory } from "@/lib/tools-catalog"
 
 export function Nav() {
   const { remainingWords, remainingImageTokens, guestTokens, fetchRemainingWords, fetchImageTokens, clearTokens } = useTokenStore()
@@ -73,47 +38,24 @@ export function Nav() {
   const pathname = usePathname()
   const onPlagiaAi = pathname === "/" || pathname === "/plagia-ai"
 
-  const toolCategories: ToolCategory[] = [
-    {
-      label: "Writing Tools",
-      icon: Pen,
-      color: "text-blue-500",
-      bgColor: "bg-blue-500/10",
-      tools: [
-        { name: "Plagiarism Checker", href: "/plagiarism-checker", icon: Shield, desc: "Check for plagiarism", color: "text-blue-500", bgColor: "bg-blue-500/10" },
-        { name: "AI Detector", href: "/ai-detector", icon: Brain, desc: "Detect AI-written text", color: "text-purple-500", bgColor: "bg-purple-500/10" },
-        { name: "AI Humanizer", href: "/ai-humanizer", icon: Wand2, desc: "Make AI text human", color: "text-pink-500", bgColor: "bg-pink-500/10" },
-        { name: "Paraphraser", href: "/paraphraser", icon: RefreshCw, desc: "Rewrite your text", color: "text-cyan-500", bgColor: "bg-cyan-500/10" },
-        { name: "Summarizer", href: "/summarizer", icon: FileText, desc: "Condense long text", color: "text-green-500", bgColor: "bg-green-500/10" },
-        { name: "Grammar Checker", href: "/grammar-checker", icon: CheckCircle2, desc: "Fix grammar errors", color: "text-emerald-500", bgColor: "bg-emerald-500/10" },
-        { name: "Word Counter", href: "/word-counter", icon: Hash, desc: "Count words & chars", color: "text-orange-500", bgColor: "bg-orange-500/10", isFree: true },
-      ],
-    },
-    {
-      label: "Image & Visual",
-      icon: ImageIcon,
-      color: "text-rose-500",
-      bgColor: "bg-rose-500/10",
-      tools: [
-        { name: "Image to Text", href: "/image-to-text", icon: Image, desc: "Extract text from images", color: "text-rose-500", bgColor: "bg-rose-500/10", usesImageTokens: true },
-        { name: "Infographic Generator", href: "/infographic-generator", icon: BarChart3, desc: "Text to infographics", color: "text-amber-500", bgColor: "bg-amber-500/10", usesImageTokens: true },
-        { name: "Thumbnail Generator", href: "/thumbnail-generator", icon: ImagePlus, desc: "Create cover images", color: "text-violet-500", bgColor: "bg-violet-500/10", usesImageTokens: true },
-        { name: "Chart Generator", href: "/chart-generator", icon: PieChart, desc: "Data to charts & diagrams", color: "text-teal-500", bgColor: "bg-teal-500/10", usesImageTokens: true },
-      ],
-    },
-    {
-      label: "Voice & Audio",
-      icon: AudioLines,
-      color: "text-indigo-500",
-      bgColor: "bg-indigo-500/10",
-      tools: [
-        { name: "Speech to Text", href: "/speech-to-text", icon: Mic, desc: "Transcribe audio to text", color: "text-indigo-500", bgColor: "bg-indigo-500/10" },
-        { name: "Text to Speech", href: "/text-to-speech", icon: Volume2, desc: "Listen to text read aloud", color: "text-sky-500", bgColor: "bg-sky-500/10", isFree: true },
-        { name: "Voice to Essay", href: "/voice-to-essay", icon: FileEdit, desc: "Speak ideas, get essays", color: "text-sky-600", bgColor: "bg-sky-600/10" },
-        { name: "Audio Summarizer", href: "/audio-summarizer", icon: FileAudio, desc: "Summarize recordings", color: "text-orange-600", bgColor: "bg-orange-600/10" },
-      ],
-    },
-  ]
+  const toolCategories: CatalogCategory[] = TOOL_CATEGORIES
+  const onToolPage = toolCategories.some((c) => c.tools.some((t) => t.href === pathname)) || pathname === "/all-tools"
+  const onPricing = pathname === "/pricing"
+
+  // The bar is transparent over the hero and gains its frosted surface and
+  // hairline once the page scrolls — so heroes read as full-bleed.
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8)
+    onScroll()
+    window.addEventListener("scroll", onScroll, { passive: true })
+    return () => window.removeEventListener("scroll", onScroll)
+  }, [])
+
+  // Close the mega menu whenever the route changes.
+  useEffect(() => {
+    setIsToolsOpen(false)
+  }, [pathname])
 
   useEffect(() => {
     let activeUserId: string | null = null
@@ -219,171 +161,83 @@ export function Nav() {
     setExpandedMobileCategory(expandedMobileCategory === label ? null : label)
   }
 
-  return (
-    <nav className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50">
-      <div className="w-full flex h-14 items-center justify-between px-4 sm:px-6">
-        {/* Logo */}
-        <Link href="/" className="flex items-center space-x-2" onClick={closeMobileMenu}>
-          <div className="h-8 w-8 rounded-full text-blue-400 scale-[170%] items-center justify-center flex">
-            <PiLetterCircleP />
-          </div>
-          <span className="font-bold text-lg">plagiacheck</span>
-        </Link>
+  const solid = scrolled || isToolsOpen || isMobileMenuOpen
 
-        {/* Desktop Navigation */}
-        <div className="hidden lg:flex items-center gap-1">
-          {/* Tools Mega Menu Trigger */}
-          <div className="relative">
+  return (
+    <nav
+      className={`sticky top-0 z-50 transition-[background-color,border-color,box-shadow] duration-300 border-b ${
+        solid
+          ? "border-border/70 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/65 shadow-[0_1px_0_0_hsl(var(--foreground)/0.02),0_8px_24px_-12px_hsl(var(--foreground)/0.12)]"
+          : "border-transparent bg-background/0"
+      }`}
+    >
+      <div className="relative w-full flex h-14 items-center justify-between gap-4 px-4 sm:px-6">
+        {/* Left cluster: logo + primary links */}
+        <div className="flex items-center gap-6 min-w-0">
+          <Logo onClick={closeMobileMenu} />
+
+          <div className="hidden lg:flex items-center gap-0.5">
             <button
               ref={toolsButtonRef}
               onClick={() => setIsToolsOpen(!isToolsOpen)}
-              className={`relative h-9 text-sm font-medium gap-1.5 px-3 inline-flex items-center rounded-md transition-colors focus-visible:ring-0 focus:outline-none ${
-                isToolsOpen ? "bg-accent text-accent-foreground" : "hover:bg-accent hover:text-accent-foreground"
+              className={`relative h-8 text-[13.5px] font-medium gap-1.5 px-3 inline-flex items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+                isToolsOpen || onToolPage
+                  ? "bg-accent text-foreground"
+                  : "text-muted-foreground hover:text-foreground hover:bg-accent/70"
               }`}
               aria-expanded={isToolsOpen}
               aria-haspopup="true"
+              aria-controls="nav-tools-panel"
             >
-              <LayoutGrid className="h-4 w-4" />
               Tools
-              {onPlagiaAi && (
-                <span
-                  className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-violet-500"
-                  aria-label="On PlagiaAI"
-                />
-              )}
+              <span className="font-mono text-[10px] text-muted-foreground/80 tabular-nums">{TOOL_COUNT}</span>
               <ChevronDown className={`h-3.5 w-3.5 opacity-60 transition-transform duration-200 ${isToolsOpen ? "rotate-180" : ""}`} />
             </button>
 
-            {/* Mega Menu Panel */}
-            {isToolsOpen && (
-              <div
-                ref={toolsRef}
-                className="absolute top-full left-0 mt-1 w-[680px] bg-popover border border-border rounded-xl shadow-xl z-50 animate-in fade-in-0 zoom-in-95 duration-150"
-              >
-                <div className="p-4">
-                  {/* Featured: PlagiaAI */}
-                  <Link
-                    href="/"
-                    onClick={() => setIsToolsOpen(false)}
-                    className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-lg border mb-3 transition-all overflow-hidden ${
-                      onPlagiaAi
-                        ? "border-violet-500/50 bg-gradient-to-r from-violet-500/15 via-fuchsia-500/10 to-violet-500/15"
-                        : "border-violet-200/60 dark:border-violet-800/60 bg-gradient-to-r from-violet-500/8 via-fuchsia-500/8 to-violet-500/8 hover:from-violet-500/12 hover:via-fuchsia-500/12 hover:to-violet-500/12"
-                    }`}
-                  >
-                    <div className="p-1.5 rounded-md bg-violet-500/15 shrink-0">
-                      <Sparkles className="h-3.5 w-3.5 text-violet-500" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-semibold">PlagiaAI</span>
-                        <span className="text-[9px] font-semibold px-1.5 py-0.5 bg-violet-500/15 text-violet-600 dark:text-violet-300 rounded-full leading-none">
-                          NEW
-                        </span>
-                      </div>
-                      <span className="text-[11px] text-muted-foreground leading-tight">
-                        Chat with an AI that uses all your tools
-                      </span>
-                    </div>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground motion-safe:group-hover:translate-x-0.5 transition-transform shrink-0" />
-                  </Link>
+            <Link
+              href="/"
+              className={`h-8 px-3 inline-flex items-center gap-1.5 text-[13.5px] font-medium rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+                onPlagiaAi ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground hover:bg-accent/70"
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-brand" />
+              PlagiaAI
+            </Link>
 
-                  {/* Category columns */}
-                  <div className="grid grid-cols-3 gap-5">
-                    {toolCategories.map((category) => (
-                      <div key={category.label}>
-                        {/* Category header */}
-                        <div className="flex items-center gap-2 mb-3 px-1">
-                          <div className={`p-1 rounded-md ${category.bgColor}`}>
-                            <category.icon className={`h-3.5 w-3.5 ${category.color}`} />
-                          </div>
-                          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                            {category.label}
-                          </span>
-                        </div>
-
-                        {/* Tool list */}
-                        <div className="space-y-0.5">
-                          {category.tools.map((tool) => (
-                            <Link
-                              key={tool.name}
-                              href={tool.href}
-                              onClick={() => setIsToolsOpen(false)}
-                              className="group flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-accent transition-colors"
-                            >
-                              <div className={`p-1.5 rounded-md ${tool.bgColor} transition-transform motion-safe:group-hover:scale-110`}>
-                                <tool.icon className={`h-3.5 w-3.5 ${tool.color}`} />
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-sm font-medium truncate">{tool.name}</span>
-                                  {tool.isFree && (
-                                    <span className="text-[9px] font-semibold px-1.5 py-0.5 bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300 rounded-full leading-none">
-                                      FREE
-                                    </span>
-                                  )}
-                                  {tool.usesImageTokens && (
-                                    <span className="text-[9px] font-semibold px-1.5 py-0.5 bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-300 rounded-full leading-none">
-                                      IMG
-                                    </span>
-                                  )}
-                                </div>
-                                <span className="text-[11px] text-muted-foreground leading-tight">{tool.desc}</span>
-                              </div>
-                            </Link>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Footer */}
-                  <div className="mt-4 pt-3 border-t border-border">
-                    <Link
-                      href="/all-tools"
-                      onClick={() => setIsToolsOpen(false)}
-                      className="flex items-center justify-between px-2 py-2 rounded-lg hover:bg-accent transition-colors group"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="p-1.5 rounded-md bg-gray-500/10">
-                          <LayoutGrid className="h-3.5 w-3.5 text-gray-500" />
-                        </div>
-                        <span className="text-sm font-medium">View all tools</span>
-                      </div>
-                      <ChevronRight className="h-4 w-4 text-muted-foreground motion-safe:group-hover:translate-x-0.5 transition-transform" />
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            )}
+            <Link
+              href="/pricing"
+              className={`h-8 px-3 inline-flex items-center text-[13.5px] font-medium rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+                onPricing ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground hover:bg-accent/70"
+              }`}
+            >
+              Pricing
+            </Link>
           </div>
-
-          <Link
-            href="/pricing"
-            className="h-9 px-3 inline-flex items-center justify-center text-sm font-medium transition-colors hover:text-primary hover:bg-accent rounded-md gap-1.5 focus-visible:ring-0 focus-visible:ring-offset-0 focus:outline-none"
-          >
-            <CreditCard className="h-4 w-4" />
-            Pricing
-          </Link>
-
-          <ThemeToggle />
         </div>
 
         {/* Desktop Right Side */}
-        <div className="hidden lg:flex items-center gap-3">
-          {/* Token display */}
+        <div className="hidden lg:flex items-center gap-2">
           <TokenBadge user={user} remainingWords={remainingWords} remainingImageTokens={remainingImageTokens} guestTokens={guestTokens} />
+          <ThemeToggle />
 
           {user ? (
             <ProfileDropdown user={user} onLogout={handleLogout} />
           ) : (
             <>
-              <Button variant="ghost" size="sm" className="h-9 focus-visible:ring-0 focus-visible:ring-offset-0" asChild>
-                <Link href="/signin">Log in</Link>
-              </Button>
-              <Button size="sm" className="h-9 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 focus-visible:ring-0 focus-visible:ring-offset-0" asChild>
-                <Link href="/signin?tab=register">Get Started</Link>
-              </Button>
+              <Link
+                href="/signin"
+                className="h-8 px-3 inline-flex items-center text-[13.5px] font-medium rounded-full text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                Log in
+              </Link>
+              <Link
+                href="/signin?tab=register"
+                title="Sign up free — 1,000 tokens to start"
+                className="group h-8 pl-3.5 pr-3 inline-flex items-center gap-1.5 text-[13.5px] font-medium rounded-full bg-foreground text-background hover:bg-foreground/90 transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              >
+                Start free
+                <ArrowRight className="h-3.5 w-3.5 transition-transform motion-safe:group-hover:translate-x-0.5" />
+              </Link>
             </>
           )}
         </div>
@@ -394,13 +248,109 @@ export function Nav() {
 
           <button
             onClick={toggleMobileMenu}
-            className="p-2 rounded-md hover:bg-accent transition-colors focus-visible:ring-0 focus:outline-none"
-            aria-label="Toggle menu"
+            className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-border/70 bg-background/60 hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            aria-label={isMobileMenuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={isMobileMenuOpen}
           >
-            {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {isMobileMenuOpen ? <X className="h-[18px] w-[18px]" /> : <Menu className="h-[18px] w-[18px]" />}
           </button>
         </div>
       </div>
+
+      {/* Mega Menu Panel — a full-width sheet under the bar, so it never
+          overflows the viewport on narrower desktops. */}
+      <AnimatePresence>
+        {isToolsOpen && (
+          <motion.div
+            ref={toolsRef}
+            id="nav-tools-panel"
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.16, ease: "easeOut" }}
+            className="hidden lg:block absolute inset-x-0 top-full border-b border-border/70 bg-popover shadow-[0_24px_48px_-24px_hsl(var(--foreground)/0.25)]"
+          >
+            <div className="mx-auto max-w-6xl px-6 py-6 grid grid-cols-[1.05fr_1fr_1fr_1fr] gap-6">
+              {/* Featured: PlagiaAI */}
+              <Link
+                href="/"
+                onClick={() => setIsToolsOpen(false)}
+                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl p-5 ring-gradient focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 -z-10 opacity-90"
+                  style={{
+                    background:
+                      "radial-gradient(120% 90% at 0% 0%, hsl(var(--brand) / 0.28), transparent 60%), radial-gradient(90% 80% at 100% 100%, hsl(318 80% 66% / 0.16), transparent 60%)",
+                  }}
+                />
+                <div>
+                  <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-brand text-brand-foreground shadow-brand-glow">
+                    <Sparkles className="h-4 w-4" />
+                  </div>
+                  <p className="mt-4 text-[15px] font-semibold tracking-tight">PlagiaAI</p>
+                  <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+                    Describe the job in plain words. PlagiaAI picks the right tool, runs it, and explains the result.
+                  </p>
+                </div>
+                <span className="mt-5 inline-flex items-center gap-1 text-[13px] font-medium text-foreground">
+                  Open the chat
+                  <ArrowRight className="h-3.5 w-3.5 transition-transform motion-safe:group-hover:translate-x-0.5" />
+                </span>
+              </Link>
+
+              {toolCategories.map((category) => (
+                <div key={category.label} className="min-w-0">
+                  <p className="mb-2 px-2 font-mono text-[10.5px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                    {category.label}
+                  </p>
+                  <div className="space-y-0.5">
+                    {category.tools.map((tool) => (
+                      <Link
+                        key={tool.name}
+                        href={tool.href}
+                        onClick={() => setIsToolsOpen(false)}
+                        className={`group flex items-start gap-2.5 rounded-lg px-2 py-[7px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+                          pathname === tool.href ? "bg-accent" : "hover:bg-accent/70"
+                        }`}
+                      >
+                        <span className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border/60 ${tool.bgColor} transition-transform motion-safe:group-hover:scale-105`}>
+                          <tool.icon className={`h-3.5 w-3.5 ${tool.color}`} />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate text-[13.5px] font-medium leading-5">{tool.name}</span>
+                            {tool.isFree && <MenuBadge tone="free">Free</MenuBadge>}
+                          </span>
+                          <span className="block truncate text-[12px] leading-4 text-muted-foreground">{tool.short}</span>
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="border-t border-border/60">
+              <div className="mx-auto max-w-6xl px-6 py-3 flex items-center justify-between text-[12.5px] text-muted-foreground">
+                <span className="inline-flex items-center gap-2">
+                  <ImageIcon className="h-3.5 w-3.5 text-rose-500" />
+                  Image &amp; visual tools use image tokens. Word Counter and Text to Speech are free.
+                </span>
+                <Link
+                  href="/all-tools"
+                  onClick={() => setIsToolsOpen(false)}
+                  className="group inline-flex items-center gap-1 font-medium text-foreground hover:underline underline-offset-4"
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                  Browse all tools
+                  <ChevronRight className="h-3.5 w-3.5 transition-transform motion-safe:group-hover:translate-x-0.5" />
+                </Link>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Mobile Menu Overlay */}
       <AnimatePresence>
@@ -411,7 +361,7 @@ export function Nav() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
-            className="fixed inset-0 bg-black/20 backdrop-blur-sm z-40"
+            className="fixed inset-0 top-14 bg-background/40 backdrop-blur-sm z-40"
             onClick={closeMobileMenu}
           />
           <motion.div
@@ -424,7 +374,7 @@ export function Nav() {
                Safari's bottom bar instead of behind it. flex-col then splits
                the panel into a scrolling body and a pinned footer, so the auth
                buttons stay reachable however long the tool list gets. */
-            className="fixed top-14 left-0 right-0 bg-background border-b shadow-lg z-50 max-h-sheet-dvh flex flex-col"
+            className="fixed top-14 left-0 right-0 bg-background border-b border-border/70 shadow-[0_24px_48px_-24px_hsl(var(--foreground)/0.3)] z-50 max-h-sheet-dvh flex flex-col"
           >
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-2">
 
@@ -439,14 +389,16 @@ export function Nav() {
               <Link
                 href="/"
                 onClick={closeMobileMenu}
-                className={`flex items-center gap-3 py-3 px-3 rounded-lg transition-colors ${
-                  onPlagiaAi ? "bg-violet-500/10" : "bg-violet-500/5 hover:bg-violet-500/10"
+                className={`flex items-center gap-3 py-3 px-3 rounded-xl border transition-colors ${
+                  onPlagiaAi ? "border-brand/30 bg-brand/10" : "border-brand/15 bg-brand/[0.06] hover:bg-brand/10"
                 }`}
               >
-                <Sparkles className="h-5 w-5 text-violet-500 shrink-0" />
-                <span className="font-medium text-sm">PlagiaAI</span>
-                <span className="text-[9px] font-semibold px-1.5 py-0.5 bg-violet-500/20 text-violet-600 dark:text-violet-300 rounded-full leading-none">
-                  NEW
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-brand-foreground shrink-0">
+                  <Sparkles className="h-4 w-4" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-medium text-sm">PlagiaAI</span>
+                  <span className="block text-xs text-muted-foreground">One chat that runs every tool</span>
                 </span>
                 <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0 ml-auto" />
               </Link>
@@ -485,16 +437,8 @@ export function Nav() {
                           >
                             <tool.icon className={`h-4 w-4 shrink-0 ${tool.color}`} />
                             <span className="text-sm truncate">{tool.name}</span>
-                            {tool.isFree && (
-                              <span className="text-[9px] font-semibold px-1.5 py-0.5 bg-green-500/15 text-green-600 dark:text-green-400 rounded-full leading-none shrink-0">
-                                FREE
-                              </span>
-                            )}
-                            {tool.usesImageTokens && (
-                              <span className="text-[9px] font-semibold px-1.5 py-0.5 bg-rose-500/15 text-rose-600 dark:text-rose-400 rounded-full leading-none shrink-0">
-                                IMG
-                              </span>
-                            )}
+                            {tool.isFree && <MenuBadge tone="free">Free</MenuBadge>}
+                            {tool.usesImageTokens && <MenuBadge tone="img">Img</MenuBadge>}
                           </Link>
                         ))}
                       </div>
@@ -555,25 +499,27 @@ export function Nav() {
               <div className="space-y-2">
                 {user ? (
                   <div className="space-y-2">
-                    <div className="text-sm text-muted-foreground px-3 py-2 bg-accent/30 rounded-lg">
+                    <div className="text-sm text-muted-foreground px-3 py-2 bg-accent/40 rounded-lg truncate">
                       {user.email}
                     </div>
                     <Button
                       variant="outline"
-                      className="w-full focus-visible:ring-0 focus-visible:ring-offset-0"
+                      className="w-full h-10 rounded-full focus-visible:ring-0 focus-visible:ring-offset-0"
                       onClick={handleLogout}
                     >
-                      Sign Out
+                      Sign out
                     </Button>
                   </div>
                 ) : (
                   <>
-                    <Button variant="outline" className="w-full focus-visible:ring-0 focus-visible:ring-offset-0" asChild onClick={closeMobileMenu}>
-                      <Link href="/signin">Log in</Link>
-                    </Button>
-                    <Button className="w-full bg-gradient-to-r from-blue-500 to-blue-600 focus-visible:ring-0 focus-visible:ring-offset-0" asChild onClick={closeMobileMenu}>
-                      <Link href="/signin?tab=register">Get Started</Link>
-                    </Button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button variant="outline" className="w-full h-10 rounded-full focus-visible:ring-0 focus-visible:ring-offset-0" asChild onClick={closeMobileMenu}>
+                        <Link href="/signin">Log in</Link>
+                      </Button>
+                      <Button className="w-full h-10 rounded-full focus-visible:ring-0 focus-visible:ring-offset-0" asChild onClick={closeMobileMenu}>
+                        <Link href="/signin?tab=register">Start free</Link>
+                      </Button>
+                    </div>
                   </>
                 )}
               </div>
@@ -596,45 +542,48 @@ interface TokenBadgeProps {
 }
 
 function TokenBadge({ user, remainingWords, remainingImageTokens, guestTokens: _guestTokens }: TokenBadgeProps) {
-  if (!user) {
-    return (
-      <Link
-        href="/signin?tab=register"
-        className="group flex items-center gap-1.5 h-8 px-3 rounded-full bg-gradient-to-r from-blue-500/10 via-violet-500/10 to-blue-500/10 border border-blue-200/60 dark:border-blue-800/60 hover:border-blue-400/60 dark:hover:border-blue-600/60 hover:from-blue-500/15 hover:via-violet-500/15 hover:to-blue-500/15 transition-all duration-200"
-        title="Sign up free — 1,000 tokens to start"
-      >
-        <Sparkles className="h-3.5 w-3.5 text-blue-500 shrink-0" />
-        <span className="text-xs font-semibold text-foreground">Sign up</span>
-        <span className="text-xs text-muted-foreground hidden xl:inline">— 1,000 free tokens</span>
-        <span className="text-xs text-muted-foreground inline xl:hidden">free</span>
-      </Link>
-    )
-  }
+  // Signed out, the "Start free" button already carries the offer — a second
+  // sign-up pill here would just be a third call to action in one bar.
+  if (!user) return null
 
   return (
     <div
-      className="flex items-center h-8 rounded-full border border-border bg-muted/50 dark:bg-muted/30 divide-x divide-border overflow-hidden"
+      className="flex items-center h-8 rounded-full border border-border/80 bg-card/60 divide-x divide-border/80 overflow-hidden text-xs shadow-sm"
       title={`${remainingWords.toLocaleString()} text tokens · ${remainingImageTokens} image tokens`}
     >
-      {/* Text tokens */}
-      <div className="flex items-center gap-1.5 px-3 h-full">
-        <Coins className="h-3.5 w-3.5 text-blue-500 shrink-0" />
-        <span className="text-xs font-semibold tabular-nums">
-          {remainingWords.toLocaleString()}
-        </span>
-        <span className="text-xs text-muted-foreground hidden xl:inline">tok</span>
-      </div>
-      {/* Image tokens */}
+      <Link
+        href="/billing"
+        className="flex items-center gap-1.5 px-3 h-full hover:bg-accent/60 transition-colors"
+        title="Text tokens — used by writing and voice tools"
+      >
+        <Coins className="h-3.5 w-3.5 text-brand shrink-0" />
+        <span className="font-semibold tabular-nums">{remainingWords.toLocaleString()}</span>
+        <span className="text-muted-foreground hidden xl:inline">text</span>
+      </Link>
       <Link
         href="/pricing"
         className="flex items-center gap-1.5 px-3 h-full hover:bg-accent/60 transition-colors"
         title="Image tokens — used for visual tools"
       >
         <ImageIcon className="h-3.5 w-3.5 text-rose-500 shrink-0" />
-        <span className="text-xs font-semibold tabular-nums">{remainingImageTokens}</span>
-        <span className="text-xs text-muted-foreground hidden xl:inline">img</span>
+        <span className="font-semibold tabular-nums">{remainingImageTokens}</span>
+        <span className="text-muted-foreground hidden xl:inline">image</span>
       </Link>
     </div>
+  )
+}
+
+function MenuBadge({ tone, children }: { tone: "free" | "img"; children: ReactNode }) {
+  return (
+    <span
+      className={`shrink-0 rounded-full px-1.5 py-[3px] font-mono text-[9px] font-semibold uppercase leading-none tracking-wider ${
+        tone === "free"
+          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+          : "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+      }`}
+    >
+      {children}
+    </span>
   )
 }
 
@@ -643,22 +592,21 @@ function MobileTokenBadge({ user, remainingWords, remainingImageTokens, guestTok
     return (
       <Link
         href="/signin?tab=register"
-        className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-blue-500/10 to-violet-500/10 border border-blue-200/50 dark:border-blue-800/50 hover:border-blue-400/50"
-        title="Sign up free"
+        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-foreground text-background text-xs font-semibold"
+        title="Sign up free — 1,000 tokens to start"
       >
-        <Sparkles className="h-3 w-3 text-blue-500" />
-        <span className="text-xs font-semibold">Sign up</span>
+        Start free
       </Link>
     )
   }
 
   return (
-    <div className="flex items-center gap-1 h-7 rounded-full border border-border bg-muted/50 dark:bg-muted/30 divide-x divide-border overflow-hidden">
-      <div className="flex items-center gap-1 px-2 h-full">
-        <Coins className="h-3 w-3 text-blue-500" />
+    <div className="flex items-center h-8 rounded-full border border-border/80 bg-card/60 divide-x divide-border/80 overflow-hidden">
+      <div className="flex items-center gap-1 px-2.5 h-full">
+        <Coins className="h-3 w-3 text-brand" />
         <span className="text-xs font-semibold tabular-nums">{remainingWords.toLocaleString()}</span>
       </div>
-      <div className="flex items-center gap-1 px-2 h-full">
+      <div className="flex items-center gap-1 px-2.5 h-full">
         <ImageIcon className="h-3 w-3 text-rose-500" />
         <span className="text-xs font-semibold tabular-nums">{remainingImageTokens}</span>
       </div>
@@ -677,9 +625,9 @@ function MobileTokenSummary({ user, remainingWords, remainingImageTokens, guestT
         onClick={onNavigate}
         className="flex items-center gap-3 py-3 px-3 rounded-lg hover:bg-accent transition-colors"
       >
-        <Sparkles className="h-5 w-5 text-blue-500 shrink-0" />
-        <span className="font-medium text-sm">Sign up</span>
-        <span className="text-xs text-muted-foreground">1,000 free tokens</span>
+        <Sparkles className="h-5 w-5 text-brand shrink-0" />
+        <span className="font-medium text-sm">Sign up free</span>
+        <span className="text-xs text-muted-foreground">1,000 tokens to start</span>
       </Link>
     )
   }

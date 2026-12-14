@@ -3,72 +3,89 @@
 @tailwind utilities;
  
 @layer base {
+  /* ── Design tokens ─────────────────────────────────────────────────────────
+     Light: warm "paper" background with pure-white cards, so surfaces read as
+     sheets laid on a desk. Dark (the default): a blue-tinted ink rather than
+     flat zinc, with warm off-white text. `--brand` is the one saturated colour
+     (a violet that matches PlagiaAI), and `--marker` is the highlighter yellow
+     used sparingly for the "marked-up text" motif. */
   :root {
-    --background: 0 0% 95%;
-    --foreground: 240 10% 3.9%;
- 
+    --background: 40 20% 98%;
+    --foreground: 230 25% 9%;
+
     --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
- 
+    --card-foreground: 230 25% 9%;
+
     --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
- 
-    --primary: 240 5.9% 10%;
-    --primary-foreground: 0 0% 98%;
- 
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
- 
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
- 
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
- 
+    --popover-foreground: 230 25% 9%;
+
+    --primary: 230 25% 10%;
+    --primary-foreground: 40 20% 98%;
+
+    --secondary: 40 12% 94%;
+    --secondary-foreground: 230 25% 10%;
+
+    --muted: 40 12% 94%;
+    --muted-foreground: 230 8% 40%;
+
+    --accent: 40 14% 93%;
+    --accent-foreground: 230 25% 10%;
+
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 98%;
- 
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 240 10% 3.9%;
- 
-    --radius: 0.5rem;
- 
+
+    --border: 40 9% 87%;
+    --input: 40 9% 85%;
+    --ring: 255 85% 60%;
+
+    --brand: 255 85% 60%;
+    --brand-foreground: 0 0% 100%;
+    --brand-muted: 255 70% 50%;
+    --marker: 48 100% 58%;
+
+    --radius: 0.625rem;
+
     --chart-1: 12 76% 61%;
     --chart-2: 173 58% 39%;
     --chart-3: 197 37% 24%;
     --chart-4: 43 74% 66%;
     --chart-5: 27 87% 67%;
   }
- 
+
   .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
- 
-    --card: 240 10% 3.9%;
-    --card-foreground: 0 0% 98%;
- 
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
- 
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
- 
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
- 
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
- 
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
- 
+    --background: 230 22% 4.5%;
+    --foreground: 40 20% 96%;
+
+    --card: 230 18% 7%;
+    --card-foreground: 40 20% 96%;
+
+    --popover: 230 18% 7.5%;
+    --popover-foreground: 40 20% 96%;
+
+    --primary: 40 20% 96%;
+    --primary-foreground: 230 22% 6%;
+
+    --secondary: 230 14% 12%;
+    --secondary-foreground: 40 20% 96%;
+
+    --muted: 230 14% 11%;
+    --muted-foreground: 230 9% 64%;
+
+    --accent: 230 14% 13%;
+    --accent-foreground: 40 20% 96%;
+
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 0 0% 98%;
- 
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 240 4.9% 83.9%;
+
+    --border: 230 12% 15%;
+    --input: 230 12% 17%;
+    --ring: 255 90% 72%;
+
+    --brand: 255 85% 64%;
+    --brand-foreground: 0 0% 100%;
+    --brand-muted: 255 100% 80%;
+    --marker: 48 100% 62%;
+
     --chart-1: 220 70% 50%;
     --chart-2: 160 60% 45%;
     --chart-3: 30 80% 55%;
@@ -76,13 +93,24 @@
     --chart-5: 340 75% 55%;
   }
 }
- 
+
 @layer base {
   * {
     @apply border-border;
   }
   body {
     @apply bg-background text-foreground transition-colors duration-300;
+    font-feature-settings: "ss01", "cv11";
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: hsl(var(--marker) / 0.45);
+    color: inherit;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
   }
 
   /* Snappy click feedback on every native button + role=button surface.
@@ -109,21 +137,212 @@
   }
 }
 
+/* ── Brand utilities ───────────────────────────────────────────────────────── */
+@layer components {
+  /* Display accent: the italic serif word inside a sans headline. */
+  .font-accent {
+    font-family: var(--font-instrument-serif), ui-serif, Georgia, serif;
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+  }
+
+  /* Highlighter swipe behind a word — the product's own visual language
+     (a checker marking up a passage), used on a key word per headline. */
+  .marker {
+    background-image: linear-gradient(
+      100deg,
+      transparent 0.5%,
+      hsl(var(--marker) / 0.55) 3%,
+      hsl(var(--marker) / 0.38) 50%,
+      hsl(var(--marker) / 0.5) 96%,
+      transparent 99%
+    );
+    background-repeat: no-repeat;
+    background-size: 100% 42%;
+    background-position: 0 88%;
+    padding: 0 0.12em;
+    margin: 0 -0.06em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .dark .marker {
+    background-image: linear-gradient(
+      100deg,
+      transparent 0.5%,
+      hsl(var(--marker) / 0.92) 3%,
+      hsl(var(--marker) / 0.78) 50%,
+      hsl(var(--marker) / 0.88) 96%,
+      transparent 99%
+    );
+    background-size: 100% 16%;
+    background-position: 0 94%;
+  }
+  .dark .marker-animate {
+    animation-name: marker-sweep-dark;
+  }
+  .marker-animate {
+    animation: marker-sweep 0.9s cubic-bezier(0.65, 0, 0.35, 1) 0.35s both;
+  }
+
+  .text-gradient-brand {
+    background-image: linear-gradient(100deg, hsl(var(--brand-muted)) 0%, hsl(var(--brand)) 55%, hsl(318 80% 66%) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Faint engineering-paper grid, faded out with a radial mask. */
+  .bg-grid {
+    background-image:
+      linear-gradient(to right, hsl(var(--foreground) / 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--foreground) / 0.05) 1px, transparent 1px);
+    background-size: 56px 56px;
+  }
+  .bg-dots {
+    background-image: radial-gradient(hsl(var(--foreground) / 0.12) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .mask-radial {
+    -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 75%);
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 75%);
+  }
+  .mask-radial-center {
+    -webkit-mask-image: radial-gradient(ellipse 60% 60% at 50% 50%, #000 20%, transparent 70%);
+    mask-image: radial-gradient(ellipse 60% 60% at 50% 50%, #000 20%, transparent 70%);
+  }
+  .mask-fade-x {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
+    mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
+  }
+  .mask-fade-b {
+    -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent);
+    mask-image: linear-gradient(to bottom, #000 60%, transparent);
+  }
+
+  /* Film grain, layered over gradient glows so they don't band. */
+  .bg-noise {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: 0.06;
+    mix-blend-mode: overlay;
+  }
+  .dark .bg-noise {
+    opacity: 0.09;
+  }
+
+  /* 1px gradient hairline border for featured surfaces. Put on a
+     `relative` element; the ::before draws only the ring. */
+  .ring-gradient {
+    position: relative;
+    isolation: isolate;
+  }
+  .ring-gradient::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      140deg,
+      hsl(var(--brand) / 0.85),
+      hsl(var(--brand) / 0.15) 35%,
+      hsl(var(--foreground) / 0.08) 60%,
+      hsl(318 80% 66% / 0.6)
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  /* Soft surface used for marketing cards: a card with a faint top sheen. */
+  .surface {
+    background-color: hsl(var(--card));
+    background-image: linear-gradient(to bottom, hsl(var(--foreground) / 0.025), transparent 40%);
+    border: 1px solid hsl(var(--border));
+  }
+  .dark .surface {
+    background-image: linear-gradient(to bottom, hsl(var(--foreground) / 0.035), transparent 45%);
+  }
+
+  .shadow-brand-glow {
+    box-shadow:
+      0 0 0 1px hsl(var(--brand) / 0.25),
+      0 10px 40px -10px hsl(var(--brand) / 0.45);
+  }
+
+  /* Keyboard hint chip */
+  .kbd {
+    font-family: var(--font-geist-mono), ui-monospace, monospace;
+    font-size: 10.5px;
+    line-height: 1;
+    padding: 3px 5px;
+    border-radius: 5px;
+    border: 1px solid hsl(var(--border));
+    border-bottom-width: 2px;
+    background: hsl(var(--muted));
+    color: hsl(var(--muted-foreground));
+  }
+
+  /* Long-form legal/marketing prose */
+  .prose-legal h2 {
+    @apply mt-10 mb-3 scroll-mt-24 text-xl font-semibold tracking-tight text-foreground;
+  }
+  .prose-legal h3 {
+    @apply mt-6 mb-2 text-base font-semibold text-foreground;
+  }
+  .prose-legal p,
+  .prose-legal li {
+    @apply text-[15px] leading-7 text-muted-foreground;
+  }
+  .prose-legal ul {
+    @apply my-3 list-disc space-y-1.5 pl-5 marker:text-muted-foreground/50;
+  }
+  .prose-legal a {
+    @apply font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground;
+  }
+}
+
+@keyframes marker-sweep {
+  from { background-size: 0% 42%; }
+  to { background-size: 100% 42%; }
+}
+@keyframes marker-sweep-dark {
+  from { background-size: 0% 16%; }
+  to { background-size: 100% 16%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marker-animate { animation: none; }
+  .motion-reduce-static,
+  .animate-marquee,
+  .animate-aurora,
+  .animate-float,
+  .animate-wave,
+  .animate-shimmer {
+    animation: none !important;
+  }
+}
+
 /* Custom scrollbar styles */
 ::-webkit-scrollbar {
-  width: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
-  @apply bg-secondary;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  @apply bg-muted-foreground/30 rounded-full;
+  @apply rounded-full bg-muted-foreground/25;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  @apply bg-muted-foreground/50;
+  @apply bg-muted-foreground/45;
 }
 /* ── Mobile viewport utilities (iOS Safari) ─────────────────────────────────
    iOS Safari resolves `vh` against the LARGE viewport — the screen as it would
