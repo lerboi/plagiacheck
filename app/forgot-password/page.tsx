@@ -123,7 +123,7 @@ export default function ForgotPasswordPage() {
 
                 <Button
                   type="submit"
-                  className="w-full h-11 rounded-full bg-brand text-brand-foreground font-semibold shadow-brand-glow hover:bg-brand/90"
+                  className="w-full h-11 rounded-full bg-brand text-brand-foreground font-semibold hover:bg-brand/90"
                   disabled={isLoading}
                 >
                   {isLoading ? (

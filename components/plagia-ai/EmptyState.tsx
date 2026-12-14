@@ -42,7 +42,7 @@ export function EmptyState({ children, footer, variant = "app" }: EmptyStateProp
           {marketing ? (
             <Link
               href="/all-tools"
-              className="group inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/60 py-1 pl-1 pr-3 text-xs font-medium text-muted-foreground shadow-sm backdrop-blur transition-colors hover:border-brand/40 hover:text-foreground"
+              className="group inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/60 py-1 pl-1 pr-3 text-xs font-medium text-muted-foreground backdrop-blur transition-colors hover:border-brand/40 hover:text-foreground"
             >
               <span className="inline-flex items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-[11px] font-semibold text-brand-foreground">
                 <Sparkles className="h-3 w-3" aria-hidden="true" />
@@ -62,7 +62,7 @@ export function EmptyState({ children, footer, variant = "app" }: EmptyStateProp
         {marketing ? (
           <motion.h1
             {...rise(0.06)}
-            className="mt-6 text-[44px] leading-[0.98] sm:text-6xl md:text-7xl lg:text-[84px] font-semibold tracking-[-0.045em]"
+            className="mt-6 text-[42px] leading-[1] sm:text-6xl md:text-[68px] lg:text-[76px] font-semibold tracking-[-0.045em]"
           >
             Write it. <span className="marker marker-animate">Check it.</span>
             <br />

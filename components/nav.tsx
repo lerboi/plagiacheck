@@ -275,20 +275,10 @@ export function Nav() {
               <Link
                 href="/"
                 onClick={() => setIsToolsOpen(false)}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl p-5 ring-gradient focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="group flex flex-col justify-between rounded-xl border border-border bg-muted/40 p-5 transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               >
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 -z-10 opacity-90"
-                  style={{
-                    background:
-                      "radial-gradient(120% 90% at 0% 0%, hsl(var(--brand) / 0.28), transparent 60%), radial-gradient(90% 80% at 100% 100%, hsl(318 80% 66% / 0.16), transparent 60%)",
-                  }}
-                />
                 <div>
-                  <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-brand text-brand-foreground shadow-brand-glow">
-                    <Sparkles className="h-4 w-4" />
-                  </div>
+                  <Sparkles className="h-4 w-4 text-brand" />
                   <p className="mt-4 text-[15px] font-semibold tracking-tight">PlagiaAI</p>
                   <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
                     Describe the job in plain words. PlagiaAI picks the right tool, runs it, and explains the result.
@@ -302,7 +292,7 @@ export function Nav() {
 
               {toolCategories.map((category) => (
                 <div key={category.label} className="min-w-0">
-                  <p className="mb-2 px-2 font-mono text-[10.5px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                  <p className="mb-2 px-2 text-[12px] font-medium text-muted-foreground">
                     {category.label}
                   </p>
                   <div className="space-y-0.5">

@@ -240,13 +240,7 @@ export default function HistoryPage() {
         >
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-border/60 pb-8">
             <div>
-              <p className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
-                History
-              </p>
-              <h1 className="mt-4 text-4xl font-semibold tracking-[-0.04em] md:text-5xl">
-                Your <span className="font-accent font-normal italic">activity</span>
-              </h1>
+              <h1 className="text-3xl font-semibold tracking-[-0.035em] md:text-4xl">Your activity</h1>
               <p className="mt-3 text-muted-foreground">
                 Recent tool runs and their results.
               </p>

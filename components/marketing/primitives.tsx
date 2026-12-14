@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 export function Eyebrow({
   children,
   className,
-  dot = true,
+  dot = false,
 }: {
   children: ReactNode
   className?: string
@@ -18,7 +18,7 @@ export function Eyebrow({
         className,
       )}
     >
-      {dot && <span className="h-1.5 w-1.5 rounded-full bg-brand shadow-[0_0_10px_hsl(var(--brand))]" aria-hidden="true" />}
+      {dot && <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />}
       {children}
     </p>
   )
@@ -62,7 +62,7 @@ export function SectionHeading({
       )}
     >
       {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-      <Tag className="text-3xl sm:text-4xl md:text-[44px] font-semibold tracking-[-0.035em] leading-[1.05]">
+      <Tag className="text-3xl sm:text-[34px] md:text-[38px] font-semibold tracking-[-0.03em] leading-[1.1]">
         {title}
       </Tag>
       {description && (
@@ -73,9 +73,9 @@ export function SectionHeading({
 }
 
 /**
- * Atmospheric backdrop for hero areas: a slow aurora glow in the brand
- * colours, a faint grid faded with a radial mask, and film grain on top so
- * the gradients don't band. Purely decorative and pointer-transparent.
+ * Backdrop for hero areas: a slow aurora glow in the brand colours. The
+ * "normal" intensity (home hero) adds a faint masked grid and film grain;
+ * "subtle" (inner pages) is one static wash. Decorative, pointer-transparent.
  */
 export function HeroBackdrop({
   className,
@@ -85,17 +85,29 @@ export function HeroBackdrop({
   intensity?: "normal" | "subtle"
 }) {
   const subtle = intensity === "subtle"
+  if (subtle) {
+    // A single static wash: no grid, grain, blur or animation, so there are
+    // no visible edges on quiet inner pages.
+    return (
+      <div aria-hidden="true" className={cn("pointer-events-none absolute inset-0 overflow-hidden", className)}>
+        <div
+          className="absolute inset-0 opacity-70 dark:opacity-100"
+          style={{
+            background:
+              "radial-gradient(60% 55% at 50% 0%, hsl(var(--brand) / 0.10), transparent 70%)",
+          }}
+        />
+      </div>
+    )
+  }
   return (
     <div aria-hidden="true" className={cn("pointer-events-none absolute inset-0 overflow-hidden", className)}>
-      <div className="absolute inset-0 bg-grid mask-radial opacity-70 dark:opacity-60" />
+      <div className="absolute inset-0 bg-grid mask-radial opacity-40 dark:opacity-35" />
       {/* Outer box centres; the inner box drifts (its keyframes own
           `transform`, which would otherwise clobber the centring). */}
       <div className="absolute left-1/2 top-[-20rem] h-[40rem] w-[min(72rem,140vw)] -translate-x-1/2">
         <div
-          className={cn(
-            "h-full w-full rounded-full blur-3xl animate-aurora",
-            subtle ? "opacity-40 dark:opacity-35" : "opacity-70 dark:opacity-60",
-          )}
+          className="h-full w-full rounded-full opacity-45 blur-3xl animate-aurora dark:opacity-40"
           style={{
             background:
               "radial-gradient(closest-side at 50% 55%, hsl(var(--brand) / 0.55), transparent 72%), radial-gradient(closest-side at 72% 62%, hsl(318 80% 66% / 0.32), transparent 70%), radial-gradient(closest-side at 26% 68%, hsl(200 95% 60% / 0.26), transparent 70%)",

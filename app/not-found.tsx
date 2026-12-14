@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { ArrowRight, LayoutGrid } from "lucide-react"
 import { Nav } from "@/components/nav"
-import { Eyebrow, HeroBackdrop } from "@/components/marketing/primitives"
+import { HeroBackdrop } from "@/components/marketing/primitives"
 import { ALL_TOOLS } from "@/lib/tools-catalog"
 import { cn } from "@/lib/utils"
 
@@ -15,18 +15,11 @@ export default function NotFound() {
       <Nav />
       <HeroBackdrop intensity="subtle" />
 
-      {/* Oversized numerals behind the copy */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-[58%] select-none font-accent text-[44vw] italic leading-none text-foreground/[0.04] sm:text-[300px] md:text-[380px]"
-      >
-        404
-      </span>
 
       <main className="relative flex flex-1 items-center justify-center px-4 py-20">
         <div className="w-full max-w-xl text-center">
-          <Eyebrow className="justify-center">Error 404</Eyebrow>
-          <h1 className="mt-5 text-[40px] font-semibold leading-[1.04] tracking-[-0.04em] sm:text-6xl">
+          <p className="font-mono text-sm text-muted-foreground">404</p>
+          <h1 className="mt-4 text-[36px] font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl">
             Nothing to <span className="marker">check</span> here.
           </h1>
           <p className="mx-auto mt-5 max-w-md text-base leading-relaxed text-muted-foreground">
@@ -51,7 +44,7 @@ export default function NotFound() {
           </div>
 
           <div className="mt-14">
-            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Or jump straight to</p>
+            <p className="text-sm text-muted-foreground">Or jump straight to</p>
             <ul className="mt-4 flex flex-wrap justify-center gap-2">
               {tools.map((t) => {
                 const Icon = t.icon
@@ -59,7 +52,7 @@ export default function NotFound() {
                   <li key={t.slug}>
                     <Link
                       href={t.href}
-                      className="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-card/70 px-3.5 text-[13px] text-foreground/85 backdrop-blur transition-colors hover:border-foreground/20 hover:text-foreground"
+                      className="inline-flex h-9 items-center gap-2 rounded-full border border-border px-3.5 text-[13px] text-foreground/85 transition-colors hover:border-foreground/20 hover:text-foreground"
                     >
                       <Icon className={cn("h-4 w-4", t.color)} />
                       {t.name}

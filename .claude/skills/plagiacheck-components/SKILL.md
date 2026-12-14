@@ -46,9 +46,10 @@ When you add a new tool:
 - Fonts: Geist (`font-sans`), Geist Mono (`font-mono`, used for eyebrows/labels), Instrument Serif (`.font-accent`, italic accent words in headlines).
 - Colours: one brand violet (`bg-brand`, `text-brand`, `text-brand-muted`) and a highlighter yellow (`.marker`, `.marker-animate`). Theme tokens live in `app/globals.css`.
 - Utilities in `app/globals.css`: `.surface`, `.ring-gradient`, `.bg-grid`, `.bg-dots`, `.bg-noise`, `.mask-radial`, `.text-gradient-brand`, `.shadow-brand-glow`, `.kbd`, `.prose-legal`.
+- Keep it restrained: the serif accent word and hero backdrop belong only in page-hero `h1`s. Below the fold use plain headings, bordered cards (`rounded-xl border bg-card`) and `border-t border-border/60` section dividers; no glows, gradient rings or noise.
 - Brand: `components/brand/Logo.tsx` (`LogoMark`, `Wordmark`, `Logo`).
 - Marketing primitives: `components/marketing/primitives.tsx` (`Eyebrow`, `Pill`, `SectionHeading`, `HeroBackdrop`, `HairlineLabel`) and `components/marketing/TokenPrimer.tsx`.
-- Home sections: `components/home/FeatureBento.tsx`, `components/home/HomeSections.tsx` (`ToolMarquee`, `HowItWorks`, `Audiences`, `PrivacyBand`, `ClosingCta`), `components/home/home-faq.ts`.
+- Home sections: `components/home/FeatureBento.tsx`, `components/home/HomeSections.tsx` (`HowItWorks`, `PrivacyBand`, `ClosingCta`), `components/home/home-faq.ts`.
 - Other pages: `components/all-tools/ToolDirectory.tsx` (search + filter), `components/auth/AuthShowcase.tsx` (sign-in brand panel), `components/legal/LegalLayout.tsx` + `LegalToc.tsx` (terms/privacy).
 
 ## Tool-page primitives

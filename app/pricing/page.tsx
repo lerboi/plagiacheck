@@ -1,5 +1,4 @@
 "use client"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { createClientComponentClient } from "@supabase/auth-helpers-nextjs"
 import { Nav } from "@/components/nav"
@@ -10,10 +9,9 @@ import { useState, useEffect } from "react"
 import { loadStripe } from "@stripe/stripe-js"
 import { CustomPlanSlider } from "@/components/PricingPage/CustomPlanSlider"
 import { FAQ, type FAQItem } from "@/components/FAQ"
-import { PrivacyBand } from "@/components/home/HomeSections"
-import { Eyebrow, HeroBackdrop } from "@/components/marketing/primitives"
+import { HeroBackdrop } from "@/components/marketing/primitives"
 import { TokenPrimer } from "@/components/marketing/TokenPrimer"
-import { TOOL_CATEGORIES, TOOL_COUNT } from "@/lib/tools-catalog"
+import { TOOL_COUNT } from "@/lib/tools-catalog"
 import { cn } from "@/lib/utils"
 
 /* Answers kept from the previous pricing page, plus token questions grounded
@@ -185,7 +183,7 @@ export default function Pricing() {
               <Sparkles className="h-3.5 w-3.5 text-brand" />
               Plain pricing — cancel anytime
             </span>
-            <h1 className="mt-6 text-[40px] font-semibold leading-[1.02] tracking-[-0.04em] sm:text-6xl md:text-[68px]">
+            <h1 className="mt-6 text-[38px] font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl md:text-[60px]">
               Start free.{" "}
               <span className="font-accent font-normal italic tracking-[-0.02em] text-gradient-brand">Scale when you write more.</span>
             </h1>
@@ -203,19 +201,10 @@ export default function Pricing() {
                 <div
                   key={plan.name}
                   className={cn(
-                    "relative flex flex-col overflow-hidden rounded-3xl p-7 md:p-8",
-                    plan.popular
-                      ? "ring-gradient bg-card shadow-[0_40px_90px_-45px_hsl(var(--brand)/0.65)] lg:-my-4 lg:py-11"
-                      : "border border-border bg-card/70 backdrop-blur",
+                    "relative flex flex-col rounded-2xl border bg-card p-7 md:p-8",
+                    plan.popular ? "border-brand/50 shadow-sm" : "border-border",
                   )}
                 >
-                  {plan.popular && (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-brand/25 blur-3xl"
-                    />
-                  )}
-
                   <div className="relative flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <span
@@ -232,7 +221,7 @@ export default function Pricing() {
                       </div>
                     </div>
                     {plan.popular && (
-                      <span className="shrink-0 rounded-full bg-brand px-2.5 py-1 text-[11px] font-semibold text-brand-foreground shadow-brand-glow">
+                      <span className="shrink-0 rounded-full bg-brand/10 px-2.5 py-1 text-[11px] font-medium text-brand-muted">
                         Most popular
                       </span>
                     )}
@@ -264,7 +253,7 @@ export default function Pricing() {
                     className={cn(
                       "relative mt-7 h-11 w-full rounded-full text-[15px] font-semibold",
                       plan.button.variant === "default"
-                        ? "bg-brand text-brand-foreground shadow-brand-glow hover:bg-brand/90"
+                        ? "bg-brand text-brand-foreground hover:bg-brand/90"
                         : "border-border bg-background/60 hover:border-foreground/25 hover:bg-accent",
                     )}
                     variant={plan.button.variant}
@@ -314,109 +303,27 @@ export default function Pricing() {
 
       {/* One-time top-ups */}
       <section id="top-up" className="scroll-mt-20 border-t border-border/60 py-16 md:py-24">
-        <div className="mx-auto grid w-full max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-14 lg:px-8">
-          <div>
-            <Eyebrow>One-time top-ups</Eyebrow>
-            <h2 className="mt-4 text-3xl font-semibold leading-[1.05] tracking-[-0.035em] sm:text-4xl md:text-[44px]">
-              Rather not subscribe? <span className="font-accent font-normal italic">Top up.</span>
-            </h2>
-            <p className="mt-4 max-w-md text-base leading-relaxed text-muted-foreground">
-              Pick exactly how many tokens you want and pay once. Good for a single big assignment, a busy month, or a
-              batch of charts and thumbnails.
+        <div className="mx-auto grid w-full max-w-6xl items-start gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-14 lg:px-8">
+          <div className="lg:pt-8">
+            <h2 className="text-2xl font-semibold tracking-[-0.03em] md:text-3xl">Rather not subscribe? Top up.</h2>
+            <p className="mt-3 max-w-md text-[15px] leading-relaxed text-muted-foreground">
+              Pick exactly how many tokens you want and pay once. Good for a single big assignment or a busy month.
             </p>
-            <dl className="mt-8 grid max-w-md grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-border">
-              <div className="bg-card/80 p-4">
-                <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Word tokens</dt>
-                <dd className="mt-1.5 text-[13px] leading-relaxed text-foreground/85">
-                  Writing &amp; voice tools · ~1 per 6 characters
-                </dd>
-              </div>
-              <div className="bg-card/80 p-4">
-                <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Image tokens</dt>
-                <dd className="mt-1.5 text-[13px] leading-relaxed text-foreground/85">
-                  1 per image to text · 2 per visual
-                </dd>
-              </div>
-            </dl>
           </div>
           <CustomPlanSlider user={user} />
         </div>
       </section>
 
-      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <TokenPrimer showPricingLink={false} className="border-t border-border/60 pt-16 md:pt-24" />
-
-        {/* Every tool, every plan */}
-        <section aria-labelledby="included-tools" className="py-16 md:py-24">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <Eyebrow>Included on every plan</Eyebrow>
-              <h2 id="included-tools" className="mt-4 text-2xl font-semibold tracking-[-0.03em] md:text-[34px]">
-                All {TOOL_COUNT} tools. <span className="font-accent font-normal italic">No add-ons.</span>
-              </h2>
-            </div>
-            <Link
-              href="/all-tools"
-              className="text-sm font-medium text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground"
-            >
-              Browse the directory
-            </Link>
-          </div>
-
-          <div className="mt-8 grid gap-px overflow-hidden rounded-3xl border border-border bg-border md:grid-cols-3">
-            {TOOL_CATEGORIES.map((cat) => {
-              const CatIcon = cat.icon
-              return (
-                <div key={cat.key} className="bg-card/70 p-6">
-                  <div className="flex items-center gap-2.5">
-                    <span className={cn("inline-flex h-7 w-7 items-center justify-center rounded-lg", cat.bgColor)}>
-                      <CatIcon className={cn("h-3.5 w-3.5", cat.color)} />
-                    </span>
-                    <h3 className="text-sm font-semibold">{cat.label}</h3>
-                    {cat.key === "visual" && (
-                      <span className="ml-auto rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-300">
-                        Image tokens
-                      </span>
-                    )}
-                  </div>
-                  <ul className="mt-4 space-y-0.5">
-                    {cat.tools.map((tool) => {
-                      const ToolIcon = tool.icon
-                      return (
-                        <li key={tool.slug}>
-                          <Link
-                            href={tool.href}
-                            className="group -mx-2 flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-foreground/85 transition-colors hover:bg-accent hover:text-foreground"
-                          >
-                            <ToolIcon className={cn("h-4 w-4 shrink-0", tool.color)} />
-                            {tool.name}
-                            {tool.isFree && (
-                              <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase leading-none text-emerald-600 dark:text-emerald-400">
-                                Free
-                              </span>
-                            )}
-                          </Link>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </div>
-              )
-            })}
-          </div>
-        </section>
-      </div>
-
-      <PrivacyBand />
+      <section className="border-t border-border/60">
+        <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
+          <TokenPrimer showPricingLink={false} className="py-16 md:py-20" />
+        </div>
+      </section>
 
       <FAQ
         items={PRICING_FAQ}
         width="narrow"
-        title={
-          <>
-            Pricing, <span className="font-accent font-normal italic">answered.</span>
-          </>
-        }
+        title="Pricing questions"
         description="Everything you need to know about plans, tokens and billing."
       />
     </div>

@@ -176,7 +176,6 @@ function AuthForm({
            that does align-items:center, or tall content gets top-clipped and
            unreachable. Pattern: outer flex-1 clips, inner min-h-full centers. */}
       <div className="relative flex-1 bg-background overflow-y-auto">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-dots opacity-40 mask-radial" />
         <Link
           href="/"
           className="absolute right-5 top-5 z-10 hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:inline-flex"
@@ -298,7 +297,7 @@ function AuthForm({
 
                 <Button
                   type="submit"
-                  className="w-full h-11 rounded-full bg-brand text-brand-foreground font-semibold shadow-brand-glow hover:bg-brand/90"
+                  className="w-full h-11 rounded-full bg-brand text-brand-foreground font-semibold hover:bg-brand/90"
                   disabled={isLoading}
                 >
                   {isLoading ? (
@@ -406,7 +405,7 @@ function AuthForm({
 
                 <Button
                   type="submit"
-                  className="w-full h-11 rounded-full bg-brand text-brand-foreground font-semibold shadow-brand-glow hover:bg-brand/90"
+                  className="w-full h-11 rounded-full bg-brand text-brand-foreground font-semibold hover:bg-brand/90"
                   disabled={isLoading}
                 >
                   {isLoading ? (

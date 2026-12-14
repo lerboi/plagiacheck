@@ -1,6 +1,5 @@
 import Link from "next/link"
-import { ArrowRight, Gift, ImageIcon, RotateCcw, Type } from "lucide-react"
-import { Eyebrow } from "@/components/marketing/primitives"
+import { ArrowRight } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 /*
@@ -10,22 +9,18 @@ import { cn } from "@/lib/utils"
  */
 const PRIMER = [
   {
-    icon: Type,
     title: "Text tokens",
     body: "Writing tools charge roughly one token per six characters you submit. New accounts start with 1,000.",
   },
   {
-    icon: ImageIcon,
     title: "Image tokens",
     body: "A flat price per run: 1 to extract text from an image, 2 for each chart, infographic or thumbnail.",
   },
   {
-    icon: Gift,
     title: "Free tools",
     body: "Word Counter and Text to Speech run entirely in your browser and never touch your balance.",
   },
   {
-    icon: RotateCcw,
     title: "Refunds built in",
     body: "If a run fails on our side, the tokens it took are returned to your balance automatically.",
   },
@@ -40,31 +35,32 @@ export function TokenPrimer({
 }) {
   return (
     <section aria-labelledby="token-primer" className={cn(className)}>
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-16">
         <div>
-          <Eyebrow>How tokens work</Eyebrow>
-          <h2 id="token-primer" className="mt-4 text-2xl font-semibold tracking-[-0.03em] md:text-[34px]">
-            One balance, <span className="font-accent font-normal italic">no surprises.</span>
+          <h2 id="token-primer" className="text-2xl font-semibold tracking-[-0.03em] md:text-3xl">
+            How tokens work
           </h2>
+          <p className="mt-3 max-w-sm text-[15px] leading-relaxed text-muted-foreground">
+            One balance covers every tool. You only pay for runs that succeed.
+          </p>
+          {showPricingLink && (
+            <Link
+              href="/pricing"
+              className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+            >
+              See plans
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
         </div>
-        {showPricingLink && (
-          <Link
-            href="/pricing"
-            className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
-            See plans &amp; top-ups
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        )}
-      </div>
-      <div className="mt-8 grid gap-px overflow-hidden rounded-3xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
-        {PRIMER.map(({ icon: Icon, title, body }) => (
-          <div key={title} className="bg-card/70 p-6">
-            <Icon className="h-5 w-5 text-brand" />
-            <h3 className="mt-4 text-[15px] font-semibold tracking-tight">{title}</h3>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">{body}</p>
-          </div>
-        ))}
+        <dl className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
+          {PRIMER.map(({ title, body }) => (
+            <div key={title}>
+              <dt className="text-[15px] font-medium">{title}</dt>
+              <dd className="mt-1 text-sm leading-relaxed text-muted-foreground">{body}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
     </section>
   )

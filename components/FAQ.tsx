@@ -1,11 +1,8 @@
 "use client"
 
 import type React from "react"
-import Link from "next/link"
-import { motion } from "framer-motion"
 import * as AccordionPrimitive from "@radix-ui/react-accordion"
-import { ArrowRight, Plus, Sparkles } from "lucide-react"
-import { Eyebrow } from "@/components/marketing/primitives"
+import { Plus } from "lucide-react"
 
 const faqs = [
   {
@@ -66,9 +63,8 @@ export interface FAQItem {
 }
 
 /**
- * Two-column FAQ: a sticky heading block on the left, the accordion on the
- * right. Used at the bottom of every tool page (with tool-specific items)
- * and on the home page.
+ * Plain two-column FAQ: heading on the left, a divided accordion list on the
+ * right. Used at the bottom of every tool page and on marketing pages.
  */
 export const FAQ: React.FC<{
   items?: FAQItem[]
@@ -78,66 +74,34 @@ export const FAQ: React.FC<{
   width?: "wide" | "narrow"
 }> = ({ items = faqs, title, description, width = "wide" }) => {
   return (
-    <section className="relative border-t border-border/60 py-16 md:py-24">
+    <section className="border-t border-border/60 py-16 md:py-20">
       <div
-        className={`mx-auto grid w-full gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16 lg:px-8 ${
-          width === "narrow" ? "max-w-7xl" : "max-w-screen-2xl"
+        className={`mx-auto grid w-full gap-8 px-4 sm:px-6 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-16 lg:px-8 ${
+          width === "narrow" ? "max-w-6xl" : "max-w-screen-2xl"
         }`}
       >
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.5 }}
-          className="lg:sticky lg:top-24 lg:self-start"
-        >
-          <Eyebrow>FAQ</Eyebrow>
-          <h2 className="mt-4 text-3xl font-semibold leading-[1.05] tracking-[-0.035em] sm:text-4xl md:text-[44px]">
-            {title ?? (
-              <>
-                Questions, <span className="font-accent text-[1.08em]">answered.</span>
-              </>
-            )}
+        <div>
+          <h2 className="text-2xl font-semibold tracking-[-0.03em] md:text-3xl">
+            {title ?? "Frequently asked questions"}
           </h2>
-          <p className="mt-4 max-w-sm text-base leading-relaxed text-muted-foreground">
-            {description ?? "Can't find what you're looking for? Ask PlagiaAI — it knows how every tool works."}
-          </p>
-          <Link
-            href="/"
-            className="group mt-6 inline-flex items-center gap-2 rounded-full border border-border bg-background/60 px-4 py-2 text-sm font-medium shadow-sm transition-colors hover:border-brand/40"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-brand" />
-            Ask PlagiaAI
-            <ArrowRight className="h-3.5 w-3.5 transition-transform motion-safe:group-hover:translate-x-0.5" />
-          </Link>
-        </motion.div>
+          {description && (
+            <p className="mt-3 max-w-sm text-[15px] leading-relaxed text-muted-foreground">{description}</p>
+          )}
+        </div>
 
-        <AccordionPrimitive.Root type="single" collapsible className="space-y-2.5">
+        <AccordionPrimitive.Root type="single" collapsible className="border-t border-border">
           {items.map((faq, index) => (
-            <motion.div
-              key={index}
-              initial={{ opacity: 0, y: 14 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-40px" }}
-              transition={{ duration: 0.4, delay: Math.min(index, 5) * 0.04 }}
-            >
-              <AccordionPrimitive.Item
-                value={`item-${index}`}
-                className="group/item rounded-2xl border border-border bg-card/50 transition-colors hover:border-foreground/15 data-[state=open]:border-foreground/15 data-[state=open]:bg-card"
-              >
-                <AccordionPrimitive.Header className="flex">
-                  <AccordionPrimitive.Trigger className="flex flex-1 items-center justify-between gap-6 rounded-2xl px-5 py-4 text-left text-[15px] font-medium tracking-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 [&[data-state=open]_.faq-icon]:rotate-45 [&[data-state=open]_.faq-icon]:bg-foreground [&[data-state=open]_.faq-icon]:text-background">
-                    {faq.question}
-                    <span className="faq-icon inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-[transform,background-color,color] duration-300">
-                      <Plus className="h-3.5 w-3.5" />
-                    </span>
-                  </AccordionPrimitive.Trigger>
-                </AccordionPrimitive.Header>
-                <AccordionPrimitive.Content className="overflow-hidden text-sm data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
-                  <p className="px-5 pb-5 pr-16 text-[14.5px] leading-relaxed text-muted-foreground">{faq.answer}</p>
-                </AccordionPrimitive.Content>
-              </AccordionPrimitive.Item>
-            </motion.div>
+            <AccordionPrimitive.Item key={index} value={`item-${index}`} className="border-b border-border">
+              <AccordionPrimitive.Header className="flex">
+                <AccordionPrimitive.Trigger className="flex flex-1 items-center justify-between gap-6 py-4 text-left text-[15px] font-medium tracking-tight transition-colors hover:text-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&[data-state=open]>svg]:rotate-45">
+                  {faq.question}
+                  <Plus className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" />
+                </AccordionPrimitive.Trigger>
+              </AccordionPrimitive.Header>
+              <AccordionPrimitive.Content className="overflow-hidden data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
+                <p className="pb-5 pr-10 text-[14.5px] leading-relaxed text-muted-foreground">{faq.answer}</p>
+              </AccordionPrimitive.Content>
+            </AccordionPrimitive.Item>
           ))}
         </AccordionPrimitive.Root>
       </div>

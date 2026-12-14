@@ -1,9 +1,8 @@
 import type { Metadata } from "next"
 import { PlagiaAiApp } from "@/components/plagia-ai/PlagiaAiApp"
-import { OneChatAllTools } from "@/components/plagia-ai/OneChatAllTools"
 import { FAQ } from "@/components/FAQ"
 import { FeatureBento } from "@/components/home/FeatureBento"
-import { Audiences, ClosingCta, HowItWorks, PrivacyBand, ToolMarquee } from "@/components/home/HomeSections"
+import { ClosingCta, HowItWorks, PrivacyBand } from "@/components/home/HomeSections"
 import { HOME_FAQ } from "@/components/home/home-faq"
 
 export const metadata: Metadata = {
@@ -25,11 +24,8 @@ export default function HomePage() {
     <PlagiaAiApp
       marketingFooter={
         <>
-          <ToolMarquee />
           <FeatureBento />
           <HowItWorks />
-          <OneChatAllTools />
-          <Audiences />
           <PrivacyBand />
           <FAQ items={HOME_FAQ} width="narrow" />
           <ClosingCta />

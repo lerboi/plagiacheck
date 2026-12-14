@@ -28,17 +28,9 @@ export function LegalLayout({
       <Nav />
 
       <header className="relative -mt-14 overflow-hidden border-b border-border/60 pt-14">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-          <div className="absolute inset-0 bg-grid opacity-60 mask-radial" />
-          <div
-            className="absolute -top-40 left-1/4 h-80 w-[40rem] rounded-full opacity-50 blur-3xl"
-            style={{ background: "radial-gradient(closest-side, hsl(var(--brand) / 0.3), transparent)" }}
-          />
-          <div className="absolute inset-0 bg-noise" />
-        </div>
         <div className="relative mx-auto w-full max-w-6xl px-4 pb-12 pt-14 sm:px-6 md:pb-16 md:pt-20 lg:px-8">
           <Eyebrow>Legal</Eyebrow>
-          <h1 className="mt-5 text-4xl font-semibold tracking-[-0.04em] sm:text-5xl md:text-[56px]">{title}</h1>
+          <h1 className="mt-4 text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">{title}</h1>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground">{summary}</p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <div className="inline-flex rounded-full border border-border bg-card/70 p-1 backdrop-blur">
