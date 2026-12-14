@@ -1,6 +1,6 @@
 "use client"
 import Link from "next/link"
-import { LogIn } from "lucide-react"
+import { ArrowRight, LogIn } from "lucide-react"
 
 interface ToolSignInPromptProps {
   /** Optional href — defaults to /signin. Pass ?next= to return after auth. */
@@ -9,22 +9,36 @@ interface ToolSignInPromptProps {
 
 export function ToolSignInPrompt({ href = "/signin" }: ToolSignInPromptProps) {
   return (
-    <div className="flex items-center justify-between gap-4 p-4 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 rounded-xl">
-      <div className="flex items-center gap-3 min-w-0">
-        <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/60 flex items-center justify-center shrink-0">
-          <LogIn className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+    <div
+      role="status"
+      className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+          <LogIn className="h-4 w-4 text-muted-foreground" />
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-blue-900 dark:text-blue-100">Sign in to use this tool</p>
-          <p className="text-xs text-blue-700 dark:text-blue-300 mt-0.5">Your text will be here when you get back.</p>
+          <p className="text-sm font-medium text-foreground">Sign in to use this tool</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            New here? You get 1,000 free tokens, and your text will be here when you get back.
+          </p>
         </div>
       </div>
-      <Link
-        href={href}
-        className="shrink-0 h-9 px-4 inline-flex items-center justify-center bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg transition-colors"
-      >
-        Sign In
-      </Link>
+      <div className="flex shrink-0 items-center gap-2">
+        <Link
+          href="/signin?tab=register"
+          className="inline-flex h-9 items-center justify-center rounded-full px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+        >
+          Create account
+        </Link>
+        <Link
+          href={href}
+          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-medium text-background transition-colors hover:bg-foreground/90"
+        >
+          Sign in
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
     </div>
   )
 }

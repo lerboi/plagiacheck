@@ -1,8 +1,8 @@
 "use client"
 
 import type React from "react"
-import { motion } from "framer-motion"
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
+import * as AccordionPrimitive from "@radix-ui/react-accordion"
+import { Plus } from "lucide-react"
 
 const faqs = [
   {
@@ -62,39 +62,48 @@ export interface FAQItem {
   answer: string
 }
 
-export const FAQ: React.FC<{ items?: FAQItem[] }> = ({ items = faqs }) => {
+/**
+ * Plain two-column FAQ: heading on the left, a divided accordion list on the
+ * right. Used at the bottom of every tool page and on marketing pages.
+ */
+export const FAQ: React.FC<{
+  items?: FAQItem[]
+  title?: React.ReactNode
+  description?: React.ReactNode
+  /** "wide" lines up with the full-width tool pages; "narrow" with marketing sections. */
+  width?: "wide" | "narrow"
+}> = ({ items = faqs, title, description, width = "wide" }) => {
   return (
-    <section className="text-foreground py-16 backdrop-blur-sm">
-      <div className="container mx-auto px-4">
-        <motion.h2
-          className="text-3xl font-bold text-center mb-12"
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.5 }}
-        >
-          Frequently Asked Questions
-        </motion.h2>
-        <Accordion type="single" collapsible className="w-full max-w-4xl mx-auto">
+    <section className="border-t border-border/60 py-16 md:py-20">
+      <div
+        className={`mx-auto grid w-full gap-8 px-4 sm:px-6 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-16 lg:px-8 ${
+          width === "narrow" ? "max-w-6xl" : "max-w-screen-2xl"
+        }`}
+      >
+        <div>
+          <h2 className="text-2xl font-semibold tracking-[-0.03em] md:text-3xl">
+            {title ?? "Frequently asked questions"}
+          </h2>
+          {description && (
+            <p className="mt-3 max-w-sm text-[15px] leading-relaxed text-muted-foreground">{description}</p>
+          )}
+        </div>
+
+        <AccordionPrimitive.Root type="single" collapsible className="border-t border-border">
           {items.map((faq, index) => (
-            <motion.div
-              key={index}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-50px" }}
-              transition={{ duration: 0.4, delay: Math.min(index, 5) * 0.05 }}
-            >
-              <AccordionItem value={`item-${index}`}>
-                <AccordionTrigger className="hover:text-blue-500 dark:hover:text-blue-400">
+            <AccordionPrimitive.Item key={index} value={`item-${index}`} className="border-b border-border">
+              <AccordionPrimitive.Header className="flex">
+                <AccordionPrimitive.Trigger className="flex flex-1 items-center justify-between gap-6 py-4 text-left text-[15px] font-medium tracking-tight transition-colors hover:text-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&[data-state=open]>svg]:rotate-45">
                   {faq.question}
-                </AccordionTrigger>
-                <AccordionContent className="text-muted-foreground">
-                  {faq.answer}
-                </AccordionContent>
-              </AccordionItem>
-            </motion.div>
+                  <Plus className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" />
+                </AccordionPrimitive.Trigger>
+              </AccordionPrimitive.Header>
+              <AccordionPrimitive.Content className="overflow-hidden data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
+                <p className="pb-5 pr-10 text-[14.5px] leading-relaxed text-muted-foreground">{faq.answer}</p>
+              </AccordionPrimitive.Content>
+            </AccordionPrimitive.Item>
           ))}
-        </Accordion>
+        </AccordionPrimitive.Root>
       </div>
     </section>
   )

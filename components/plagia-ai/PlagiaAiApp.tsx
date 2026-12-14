@@ -23,7 +23,7 @@ import {
   Paperclip,
   Mic,
   MicOff,
-  Settings,
+  SlidersHorizontal,
   Copy,
   Download,
   PanelLeftOpen,
@@ -58,6 +58,7 @@ import {
 import { AssistantMarkdown } from "@/components/plagia-ai/AssistantMarkdown"
 import { ConversationSidebar } from "@/components/plagia-ai/ConversationSidebar"
 import { EmptyState } from "@/components/plagia-ai/EmptyState"
+import { HeroBackdrop } from "@/components/marketing/primitives"
 import { InlineSvgPreview } from "@/components/plagia-ai/InlineSvgPreview"
 import { SuggestionChipBar } from "@/components/plagia-ai/SuggestionChipBar"
 import {
@@ -66,6 +67,13 @@ import {
   savePreferences,
   type PlagiaAiPreferences,
 } from "@/lib/plagia-ai/preferences"
+import {
+  PreferencesPanel,
+  PreferencesPopover,
+  countStylePreferences,
+  describePreferences,
+  type PreferencesSaveStatus,
+} from "@/components/plagia-ai/PreferencesPopover"
 
 const GREETING =
   "Hi — I'm PlagiaAI. Tell me what you'd like to do and I'll use the right tool: paraphrase, summarize, humanize, check grammar, detect AI, find plagiarism, generate charts, infographics, or thumbnails."
@@ -139,15 +147,9 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [conversations, setConversations] = useState<StoredConversationSummary[]>([])
   const [loadingConversations, setLoadingConversations] = useState(false)
-  // FE-07: default to collapsed on small screens (< lg = 1024px) so the
-  // chat column gets the full width. Read inside useEffect so SSR is
-  // unaffected — the initial render matches server output (false), then
-  // flips to true if the client is on mobile/tablet.
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  useEffect(() => {
-    if (typeof window === "undefined") return
-    if (window.innerWidth < 1024) setSidebarCollapsed(true)
-  }, [])
+  // The conversation sidebar starts collapsed to its icon rail so the chat
+  // gets the full width; the rail's expand button opens it.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true)
 
   // FE-13 — mobile drawer state. On `< lg` the inline sidebar is hidden;
   // tapping the chat-header hamburger opens this drawer. Closed on backdrop
@@ -187,7 +189,15 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
   // useToast() below so the toast hook is in scope when the save handler runs.
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [prefs, setPrefs] = useState<PlagiaAiPreferences>(EMPTY_PREFERENCES)
-  const [prefsSaving, setPrefsSaving] = useState(false)
+  const [prefsStatus, setPrefsStatus] = useState<PreferencesSaveStatus>("idle")
+  // Preferences auto-save: edits apply optimistically, then a debounced
+  // write goes to Supabase. Writes are chained so they land in order, and
+  // only the newest one reports its result.
+  const prefsTriggerRef = useRef<HTMLButtonElement>(null)
+  const prefsPendingRef = useRef<PlagiaAiPreferences | null>(null)
+  const prefsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const prefsSeqRef = useRef(0)
+  const prefsChainRef = useRef<Promise<void>>(Promise.resolve())
 
   // FE-10 — follow-up suggestion chips. Cleared on every new send and when
   // the conversation is cleared. The server emits a `suggestions` SSE event
@@ -246,36 +256,65 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
     }
     let cancelled = false
     void loadPreferences(supabase, user.id).then((loaded) => {
-      if (!cancelled) setPrefs(loaded)
+      // Don't clobber an edit the user made while the load was in flight.
+      if (!cancelled && !prefsPendingRef.current) setPrefs(loaded)
     })
     return () => {
       cancelled = true
     }
   }, [user, supabase])
-  const handleSavePreferences = useCallback(
-    async (next: PlagiaAiPreferences) => {
-      if (!user) return
-      setPrefsSaving(true)
+
+  const flushPreferences = useCallback(() => {
+    if (prefsTimerRef.current) {
+      clearTimeout(prefsTimerRef.current)
+      prefsTimerRef.current = null
+    }
+    const next = prefsPendingRef.current
+    if (!user || !next) return
+    prefsPendingRef.current = null
+    const seq = ++prefsSeqRef.current
+    prefsChainRef.current = prefsChainRef.current.then(async () => {
       const ok = await savePreferences(supabase, user.id, next)
-      setPrefsSaving(false)
-      if (ok) {
-        setPrefs(next)
-        toast({
-          title: "Preferences saved",
-          description: "PlagiaAI will use these on future turns.",
-          variant: "success",
-        })
-      } else {
-        toast({
-          title: "Could not save preferences",
-          description:
-            "Run the FE-09 migration in your Supabase, then retry. (See commit body for SQL.)",
-          variant: "destructive",
-        })
-      }
+      if (seq === prefsSeqRef.current) setPrefsStatus(ok ? "saved" : "error")
+    })
+  }, [user, supabase])
+
+  const handleChangePreferences = useCallback(
+    (next: PlagiaAiPreferences) => {
+      setPrefs(next)
+      prefsPendingRef.current = next
+      setPrefsStatus("saving")
+      if (prefsTimerRef.current) clearTimeout(prefsTimerRef.current)
+      prefsTimerRef.current = setTimeout(flushPreferences, 450)
     },
-    [user, supabase, toast],
+    [flushPreferences],
   )
+
+  const closePreferences = useCallback(() => {
+    setSettingsOpen(false)
+    flushPreferences()
+  }, [flushPreferences])
+
+  const togglePreferences = () => {
+    if (settingsOpen) {
+      closePreferences()
+    } else {
+      if (prefsStatus !== "error") setPrefsStatus("idle")
+      setSettingsOpen(true)
+    }
+  }
+
+  // FE-04 — the "Don't ask again" cost-confirm bypass can be turned back on
+  // from Preferences (it lives in localStorage, per device).
+  const handleAskBeforeSpendingChange = useCallback((ask: boolean) => {
+    try {
+      if (ask) window.localStorage.removeItem("plagia-ai-skip-cost-confirm")
+      else window.localStorage.setItem("plagia-ai-skip-cost-confirm", "true")
+    } catch {
+      // localStorage can throw in privacy mode; the in-memory flag still applies
+    }
+    setSkipCostConfirm(!ask)
+  }, [])
 
   useEffect(() => {
     let mounted = true
@@ -1164,12 +1203,182 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
     return null
   })()
 
+  // The composer is defined once and placed either inside the empty-state
+  // hero or in the sticky footer of an active conversation — never both, so
+  // textareaRef always points at the one mounted textarea.
+  const composer = (
+    <>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={handleFileSelected}
+            />
+
+            {(attachedImage || attachmentError) && (
+              <div className="mb-2 flex items-center gap-2 flex-wrap">
+                {attachedImage && (
+                  <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-full border border-border bg-card text-xs shadow-sm">
+                    <Paperclip className="h-3 w-3 text-brand" />
+                    <span className="truncate max-w-[200px]">
+                      {attachedImage.name || "image"}
+                    </span>
+                    <button
+                      onClick={handleRemoveAttached}
+                      className="text-muted-foreground hover:text-foreground"
+                      aria-label="Remove attached image"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
+                {attachmentError && (
+                  <span className="text-xs text-red-600 dark:text-red-400">
+                    {attachmentError}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* focus-within ring: the Textarea suppresses its own focus ring
+                (focus-visible:ring-0), so the wrapper carries the focus state —
+                otherwise clicking into the composer gives no visual feedback. */}
+            <div
+              className={`rounded-2xl border border-border bg-card/90 backdrop-blur-xl transition-[border-color,box-shadow] duration-200 focus-within:border-brand/50 ${
+                conversationStarted
+                  ? "shadow-[0_1px_2px_hsl(var(--foreground)/0.04),0_8px_30px_-12px_hsl(var(--foreground)/0.18)] focus-within:shadow-[0_0_0_4px_hsl(var(--brand)/0.12)]"
+                  : "shadow-[0_1px_2px_hsl(var(--foreground)/0.05),0_24px_60px_-20px_hsl(var(--brand)/0.35)] focus-within:shadow-[0_0_0_4px_hsl(var(--brand)/0.14),0_24px_60px_-20px_hsl(var(--brand)/0.5)]"
+              }`}
+            >
+              <Textarea
+                ref={textareaRef}
+                placeholder={
+                  conversationStarted
+                    ? "Ask PlagiaAI anything…"
+                    : "Paste your text or describe a task — e.g. “Paraphrase this in a formal tone”"
+                }
+                aria-label="Ask PlagiaAI"
+                aria-describedby="plagia-ai-keyboard-hint"
+                value={input}
+                maxLength={12000}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                rows={1}
+                className={`max-h-[200px] resize-none border-0 bg-transparent px-4 text-base leading-relaxed shadow-none placeholder:text-muted-foreground/70 focus-visible:ring-0 focus-visible:ring-offset-0 ${
+                  conversationStarted ? "min-h-[52px] pt-3.5 md:text-sm" : "min-h-[84px] pt-4 md:text-[15px]"
+                }`}
+              />
+              {input.length > 11000 && (
+                <p className="px-4 text-[11px] text-amber-600 dark:text-amber-400 tabular-nums">
+                  {input.length.toLocaleString()}/12,000 characters
+                </p>
+              )}
+              <div className="flex items-center justify-between gap-2 px-2.5 pb-2.5 flex-wrap">
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={handleAttachClick}
+                    disabled={streaming || !!attachedImage}
+                    className="h-10 w-10 sm:h-9 sm:w-9 rounded-full hover:bg-accent flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent"
+                    aria-label="Attach image"
+                    title="Attach an image"
+                  >
+                    <Paperclip className="h-4 w-4" />
+                  </button>
+                  <button
+                    onClick={toggleRecording}
+                    disabled={streaming || !speechSupported}
+                    className={`h-10 w-10 sm:h-9 sm:w-9 rounded-full flex items-center justify-center transition-colors disabled:opacity-40 ${
+                      recording
+                        ? "bg-red-500/15 text-red-600 dark:text-red-400 hover:bg-red-500/25"
+                        : "hover:bg-accent text-muted-foreground hover:text-foreground"
+                    }`}
+                    aria-label={recording ? "Stop dictation" : "Start voice dictation"}
+                    title={
+                      !speechSupported
+                        ? "Voice dictation needs Chrome, Edge, or Safari"
+                        : recording
+                          ? "Stop dictation"
+                          : "Voice dictation"
+                    }
+                  >
+                    {recording ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                  </button>
+                  {user && (
+                    <button
+                      ref={prefsTriggerRef}
+                      type="button"
+                      onClick={togglePreferences}
+                      aria-haspopup="dialog"
+                      aria-expanded={settingsOpen}
+                      aria-label={describePreferences(prefs)}
+                      title={describePreferences(prefs)}
+                      className={`h-10 sm:h-9 rounded-full px-3 inline-flex items-center gap-1.5 text-xs font-medium transition-colors ${
+                        settingsOpen
+                          ? "bg-accent text-foreground"
+                          : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                      }`}
+                    >
+                      <SlidersHorizontal className="h-4 w-4" />
+                      <span className="hidden sm:inline">Preferences</span>
+                      {countStylePreferences(prefs) > 0 && (
+                        <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold tabular-nums text-brand-foreground">
+                          {countStylePreferences(prefs)}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                  <span
+                    id="plagia-ai-keyboard-hint"
+                    className="hidden sm:inline-flex items-center gap-1 text-[11px] text-muted-foreground ml-1.5"
+                  >
+                    <kbd className="kbd">Ctrl</kbd>
+                    <span aria-hidden="true">+</span>
+                    <kbd className="kbd">Enter</kbd>
+                    <span className="ml-0.5">to send</span>
+                  </span>
+                </div>
+                <Button
+                  ref={sendButtonRef}
+                  onClick={streaming ? handleStop : handleSend}
+                  disabled={streaming ? false : !input.trim()}
+                  aria-label={streaming ? "Stop generating" : "Send message"}
+                  className="h-10 sm:h-9 px-4 rounded-full bg-brand hover:bg-brand/90 text-brand-foreground text-sm font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_6px_20px_-6px_hsl(var(--brand)/0.7)] disabled:shadow-none ml-auto"
+                >
+                  {streaming ? (
+                    // UX-09: while streaming the action becomes Stop (aborts the
+                    // turn) instead of a disabled "Thinking" button.
+                    <>
+                      <Square className="mr-1.5 h-3 w-3 fill-current" />
+                      Stop
+                    </>
+                  ) : (
+                    <>
+                      <Send className="mr-1.5 h-3.5 w-3.5" />
+                      Send
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+    </>
+  )
+
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <Nav />
 
-      <section className="flex-1 flex flex-col min-h-[calc(100svh-3.5rem)]">
-        <div className="flex-1 flex flex-row min-h-0">
+      <section
+        className={`relative flex-1 flex flex-col ${
+          conversationStarted
+            ? "min-h-[calc(100svh-3.5rem)]"
+            : // Slide up under the (transparent-at-top) nav so the hero glow
+              // runs behind it instead of stopping at a hard edge.
+              "-mt-14 pt-14 min-h-[100svh]"
+        }`}
+      >
+        {!conversationStarted && <HeroBackdrop intensity={user ? "subtle" : "normal"} />}
+        <div className="relative flex-1 flex flex-row min-h-0">
           {user && (
             <ConversationSidebar
               conversations={conversations}
@@ -1244,7 +1453,7 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
 
           {/* Chat header: settings + conversation actions */}
           {user && (
-            <div className="flex items-center justify-between mb-2 px-1">
+            <div className={`flex items-center justify-between mb-2 px-1 ${conversationStarted ? "" : "lg:hidden"}`}>
               <div className="flex items-center gap-2 min-w-0">
                 {/* FE-13 — mobile drawer trigger (hidden on lg+) */}
                 <button
@@ -1266,16 +1475,6 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
                 )}
               </div>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen((v) => !v)}
-                  className="h-7 px-2 gap-1 rounded-md inline-flex items-center text-xs text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-                  aria-label="PlagiaAI preferences"
-                  aria-expanded={settingsOpen}
-                >
-                  <Settings className="h-3 w-3" />
-                  <span className="hidden sm:inline">Preferences</span>
-                </button>
                 {conversationStarted && !confirmingClear && (
                   <Button
                     size="sm"
@@ -1328,15 +1527,34 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
             </div>
           )}
 
-          {settingsOpen && user && (
+          <PreferencesPopover
+            open={settingsOpen && !!user}
+            anchorRef={prefsTriggerRef}
+            onClose={closePreferences}
+          >
             <PreferencesPanel
               prefs={prefs}
-              saving={prefsSaving}
-              onSave={(next) => void handleSavePreferences(next)}
-              onClose={() => setSettingsOpen(false)}
+              status={prefsStatus}
+              onChange={handleChangePreferences}
+              onRetry={() => handleChangePreferences(prefs)}
+              askBeforeSpending={!skipCostConfirm}
+              onAskBeforeSpendingChange={handleAskBeforeSpendingChange}
+              onClose={closePreferences}
             />
-          )}
+          </PreferencesPopover>
 
+          {!conversationStarted ? (
+            /* Empty chat: the composer lives inside the hero, centred under
+               the headline, instead of pinned to the bottom of an empty
+               viewport. It moves to the sticky footer position once the
+               first message is sent (see below). */
+            <EmptyState
+              variant={user ? "app" : "marketing"}
+              footer={<SuggestionChipBar onChipClick={handleSuggestedPrompt} />}
+            >
+              {composer}
+            </EmptyState>
+          ) : (
           <div className="relative flex-1 flex flex-col">
             {/* FE-13 — cross-fade the chat thread when switching between
                 conversations. Keyed by conversationId so a loadConversation
@@ -1351,11 +1569,6 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
                 transition={{ duration: 0.15, ease: "easeOut" }}
                 className="flex-1 flex flex-col min-h-0"
               >
-            {!conversationStarted ? (
-              <EmptyState>
-                <SuggestionChipBar onChipClick={handleSuggestedPrompt} />
-              </EmptyState>
-            ) : (
             <div
               ref={scrollRef}
               role="log"
@@ -1707,7 +1920,6 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
                   )}
               </AnimatePresence>
             </div>
-            )}
               </motion.div>
             </AnimatePresence>
 
@@ -1731,6 +1943,8 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
               )}
             </AnimatePresence>
           </div>
+
+          )}
 
           {/* Retry banner shown after a network/SSE error */}
           {lastFailedInput && !streaming && (
@@ -1771,307 +1985,20 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
             </div>
           )}
 
-          <div
-            className="mt-4 sticky"
-            style={{ bottom: `${16 + keyboardInset}px` }}
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={handleFileSelected}
-            />
-
-            {(attachedImage || attachmentError) && (
-              <div className="mb-2 flex items-center gap-2 flex-wrap">
-                {attachedImage && (
-                  <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-border bg-card text-xs">
-                    <Paperclip className="h-3 w-3 text-violet-500" />
-                    <span className="truncate max-w-[200px]">
-                      {attachedImage.name || "image"}
-                    </span>
-                    <button
-                      onClick={handleRemoveAttached}
-                      className="text-muted-foreground hover:text-foreground"
-                      aria-label="Remove attached image"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
-                )}
-                {attachmentError && (
-                  <span className="text-xs text-red-600 dark:text-red-400">
-                    {attachmentError}
-                  </span>
-                )}
-              </div>
-            )}
-
-            {/* focus-within ring: the Textarea suppresses its own focus ring
-                (focus-visible:ring-0), so the wrapper carries the focus state —
-                otherwise clicking into the composer gives no visual feedback. */}
-            <div className="rounded-xl border border-border bg-background shadow-sm transition-colors focus-within:border-violet-500/50 focus-within:ring-2 focus-within:ring-violet-500/30">
-              <Textarea
-                ref={textareaRef}
-                placeholder="Ask PlagiaAI anything…"
-                aria-label="Ask PlagiaAI"
-                aria-describedby="plagia-ai-keyboard-hint"
-                value={input}
-                maxLength={12000}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                rows={1}
-                className="min-h-[52px] max-h-[200px] resize-none border-0 bg-transparent text-base md:text-sm leading-relaxed focus-visible:ring-0 focus-visible:ring-offset-0"
-              />
-              {input.length > 11000 && (
-                <p className="px-3 text-[11px] text-amber-600 dark:text-amber-400 tabular-nums">
-                  {input.length.toLocaleString()}/12,000 characters
-                </p>
-              )}
-              <div className="flex items-center justify-between gap-2 px-3 pb-2.5 flex-wrap">
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={handleAttachClick}
-                    disabled={streaming || !!attachedImage}
-                    className="h-10 w-10 sm:h-9 sm:w-9 rounded-md hover:bg-accent flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent"
-                    aria-label="Attach image"
-                    title="Attach an image"
-                  >
-                    <Paperclip className="h-4 w-4" />
-                  </button>
-                  <button
-                    onClick={toggleRecording}
-                    disabled={streaming || !speechSupported}
-                    className={`h-10 w-10 sm:h-9 sm:w-9 rounded-md flex items-center justify-center transition-colors disabled:opacity-40 ${
-                      recording
-                        ? "bg-red-500/15 text-red-600 dark:text-red-400 hover:bg-red-500/25"
-                        : "hover:bg-accent text-muted-foreground hover:text-foreground"
-                    }`}
-                    aria-label={recording ? "Stop dictation" : "Start voice dictation"}
-                    title={
-                      !speechSupported
-                        ? "Voice dictation needs Chrome, Edge, or Safari"
-                        : recording
-                          ? "Stop dictation"
-                          : "Voice dictation"
-                    }
-                  >
-                    {recording ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                  </button>
-                  <span
-                    id="plagia-ai-keyboard-hint"
-                    className="hidden sm:inline text-[11px] text-muted-foreground ml-1"
-                  >
-                    Ctrl+Enter to send
-                  </span>
-                </div>
-                <Button
-                  ref={sendButtonRef}
-                  onClick={streaming ? handleStop : handleSend}
-                  disabled={streaming ? false : !input.trim()}
-                  aria-label={streaming ? "Stop generating" : "Send message"}
-                  className="h-10 sm:h-9 px-4 bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium shadow-none ml-auto"
-                >
-                  {streaming ? (
-                    // UX-09: while streaming the action becomes Stop (aborts the
-                    // turn) instead of a disabled "Thinking" button.
-                    <>
-                      <Square className="mr-1.5 h-3 w-3 fill-current" />
-                      Stop
-                    </>
-                  ) : (
-                    <>
-                      <Send className="mr-1.5 h-3.5 w-3.5" />
-                      Send
-                    </>
-                  )}
-                </Button>
-              </div>
+          {conversationStarted && (
+            <div
+              className="mt-4 sticky z-10"
+              style={{ bottom: `${16 + keyboardInset}px` }}
+            >
+              {composer}
             </div>
-              </div>
+          )}
             </div>
           </div>
         </div>
       </section>
 
       {!conversationStarted && marketingFooter ? marketingFooter : <FAQ />}
-    </div>
-  )
-}
-
-function PreferencesPanel({
-  prefs,
-  saving,
-  onSave,
-  onClose,
-}: {
-  prefs: PlagiaAiPreferences
-  saving: boolean
-  onSave: (next: PlagiaAiPreferences) => void
-  onClose: () => void
-}) {
-  // Local form state — committed on Save. Lets users tweak controls without
-  // each keystroke writing to Supabase.
-  const [draft, setDraft] = useState<PlagiaAiPreferences>(prefs)
-  useEffect(() => {
-    setDraft(prefs)
-  }, [prefs])
-
-  const update = <K extends keyof PlagiaAiPreferences>(
-    key: K,
-    value: PlagiaAiPreferences[K] | undefined,
-  ) => {
-    setDraft((prev) => {
-      const next = { ...prev }
-      if (value === undefined) delete next[key]
-      else next[key] = value
-      return next
-    })
-  }
-
-  return (
-    <div className="mb-4 rounded-xl border border-border bg-card/40 p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">PlagiaAI preferences</h3>
-        <button
-          type="button"
-          onClick={onClose}
-          className="h-7 w-7 rounded-md hover:bg-accent flex items-center justify-center text-muted-foreground hover:text-foreground"
-          aria-label="Close preferences"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        These defaults are added to PlagiaAI&apos;s prompt on every turn so it
-        remembers how you like things. Leave any field blank to let PlagiaAI
-        pick.
-      </p>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-        <label className="space-y-1 text-xs">
-          <span className="font-medium text-foreground">Paraphrase mode</span>
-          <select
-            value={draft.paraphraseMode ?? ""}
-            onChange={(e) =>
-              update(
-                "paraphraseMode",
-                (e.target.value || undefined) as PlagiaAiPreferences["paraphraseMode"],
-              )
-            }
-            className="w-full h-9 rounded-md border border-border bg-background px-2 text-base md:text-sm"
-          >
-            <option value="">No preference</option>
-            <option value="standard">Standard</option>
-            <option value="fluency">Fluency</option>
-            <option value="formal">Formal</option>
-            <option value="simple">Simple</option>
-            <option value="creative">Creative</option>
-            <option value="academic">Academic</option>
-          </select>
-        </label>
-
-        <label className="space-y-1 text-xs">
-          <span className="font-medium text-foreground">Humanizer tone</span>
-          <select
-            value={draft.humanizerTone ?? ""}
-            onChange={(e) =>
-              update(
-                "humanizerTone",
-                (e.target.value || undefined) as PlagiaAiPreferences["humanizerTone"],
-              )
-            }
-            className="w-full h-9 rounded-md border border-border bg-background px-2 text-base md:text-sm"
-          >
-            <option value="">No preference</option>
-            <option value="casual">Casual</option>
-            <option value="professional">Professional</option>
-            <option value="academic">Academic</option>
-            <option value="creative">Creative</option>
-            <option value="friendly">Friendly</option>
-          </select>
-        </label>
-
-        <label className="space-y-1 text-xs sm:col-span-2">
-          <span className="font-medium text-foreground inline-flex items-center gap-2">
-            Default summary length
-            {typeof draft.summaryLengthPercent === "number" && (
-              <span className="text-muted-foreground tabular-nums">
-                {draft.summaryLengthPercent}%
-              </span>
-            )}
-          </span>
-          <div className="flex items-center gap-2">
-            <input
-              type="range"
-              min={10}
-              max={90}
-              step={5}
-              value={draft.summaryLengthPercent ?? 30}
-              onChange={(e) => update("summaryLengthPercent", Number(e.target.value))}
-              className="flex-1 accent-violet-600"
-              aria-label="Default summary length percent"
-            />
-            {typeof draft.summaryLengthPercent === "number" && (
-              <button
-                type="button"
-                onClick={() => update("summaryLengthPercent", undefined)}
-                className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-        </label>
-
-        <label className="flex items-start gap-2 text-xs sm:col-span-2">
-          <input
-            type="checkbox"
-            checked={!!draft.alwaysConfirmImageSpend}
-            onChange={(e) =>
-              update("alwaysConfirmImageSpend", e.target.checked || undefined)
-            }
-            className="mt-0.5 accent-violet-600"
-          />
-          <span>
-            <span className="font-medium text-foreground">
-              Always confirm before image-token tools
-            </span>
-            <span className="block text-muted-foreground mt-0.5">
-              Overrides the per-call &ldquo;Don&rsquo;t ask again&rdquo; bypass for
-              chart / infographic / thumbnail / OCR tools.
-            </span>
-          </span>
-        </label>
-      </div>
-
-      <div className="flex items-center justify-end gap-2 pt-1">
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-8 px-3 text-xs"
-          onClick={() => setDraft(prefs)}
-          disabled={saving}
-        >
-          Reset
-        </Button>
-        <Button
-          size="sm"
-          className="h-8 px-3 text-xs bg-violet-600 hover:bg-violet-700 text-white"
-          onClick={() => onSave(draft)}
-          disabled={saving}
-        >
-          {saving ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-              Saving
-            </>
-          ) : (
-            "Save"
-          )}
-        </Button>
-      </div>
     </div>
   )
 }

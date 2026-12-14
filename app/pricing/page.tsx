@@ -3,13 +3,65 @@ import { useRouter } from "next/navigation"
 import { createClientComponentClient } from "@supabase/auth-helpers-nextjs"
 import { Nav } from "@/components/nav"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader } from "@/components/ui/card"
-import { Check, Sparkles, Zap, Shield, Brain, Wand2, RefreshCw, FileText, CheckCircle2, Hash, Image, Mic, BarChart3, ImagePlus, PieChart, Volume2, FileEdit, FileAudio, Pen, ImageIcon, AudioLines } from 'lucide-react'
+import { Check, Sparkles, Zap, Gift, Lock, RotateCcw, Layers, CalendarX } from 'lucide-react'
 import type { User } from "@supabase/auth-helpers-nextjs"
 import { useState, useEffect } from "react"
 import { loadStripe } from "@stripe/stripe-js"
 import { CustomPlanSlider } from "@/components/PricingPage/CustomPlanSlider"
-import { TrustSection } from "@/components/PricingPage/TrustSection"
+import { FAQ, type FAQItem } from "@/components/FAQ"
+import { HeroBackdrop } from "@/components/marketing/primitives"
+import { TokenPrimer } from "@/components/marketing/TokenPrimer"
+import { TOOL_COUNT } from "@/lib/tools-catalog"
+import { cn } from "@/lib/utils"
+
+/* Answers kept from the previous pricing page, plus token questions grounded
+   in lib/server-tokens.ts. */
+const PRICING_FAQ: FAQItem[] = [
+  {
+    question: "Can I change plans anytime?",
+    answer: "Yes, you can upgrade or downgrade your plan at any time. Changes take effect immediately.",
+  },
+  {
+    question: "What's the difference between text and image tokens?",
+    answer:
+      "Text tokens power the writing and voice tools and cost roughly one token per six characters you submit. Image tokens power Image to Text (1 per image) and the chart, infographic and thumbnail generators (2 per generation). Word Counter and Text to Speech are free.",
+  },
+  {
+    question: "What happens if a tool fails mid-run?",
+    answer:
+      "Tokens are deducted when a run starts and returned automatically if it fails on our side, so you only pay for results you actually get.",
+  },
+  {
+    question: "Is my content secure?",
+    answer:
+      "Yes. Your content is sent over HTTPS, and only a short preview of each run is saved to your private history so you can revisit results. Your documents are never shared or used to train models.",
+  },
+  {
+    question: "Do you offer refunds?",
+    answer: "Yes, we offer a 30-day money-back guarantee for all paid plans.",
+  },
+  {
+    question: "How does plagiarism detection work?",
+    answer:
+      "We use a language model to flag passages that read like common patterns and surface similarity signals worth a closer look. It is a writing aid, not a verdict.",
+  },
+  {
+    question: "How accurate is AI detection?",
+    answer:
+      "AI detection is an estimate based on writing style. Treat the score as a signal worth investigating, not a definitive label.",
+  },
+  {
+    question: "Do you support team accounts?",
+    answer: "Yes, our Premium plan includes team collaboration tools and user management.",
+  },
+]
+
+const ASSURANCES = [
+  { icon: Lock, label: "Secure checkout with Stripe" },
+  { icon: CalendarX, label: "Cancel anytime" },
+  { icon: Layers, label: `All ${TOOL_COUNT} tools on every plan` },
+  { icon: RotateCcw, label: "Failed runs refunded automatically" },
+]
 
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
 
@@ -121,270 +173,159 @@ export default function Pricing() {
   return (
     <div className="min-h-screen bg-background">
       <Nav />
-      <div>
-        {/* Hero Section */}
-        <section className="container mx-auto px-4 py-16">
-          <div className="grid gap-8">
-            <div className="grid gap-6 text-center max-w-3xl mx-auto">
-              <div className="inline-flex items-center gap-2 bg-primary/10 text-primary px-4 py-2 rounded-full text-sm font-medium mx-auto">
-                <Sparkles className="h-4 w-4" />
-                Plain pricing — cancel anytime
-              </div>
-              <h1 className="text-4xl font-bold tracking-tighter sm:text-6xl bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-transparent">
-                Choose Your Perfect Plan
-              </h1>
-              <p className="text-xl text-muted-foreground leading-relaxed">
-                Ensure originality and maintain academic integrity with our advanced plagiarism detection. 
-                Start free, upgrade when you need more power.
-              </p>
-            </div>
 
-            {/* Pricing Cards */}
-            <div className="grid lg:grid-cols-3 gap-8 mt-12">
-              {plans.map((plan) => {
-                const IconComponent = plan.icon
-                return (
-                  <Card
-                    key={plan.name}
-                    className={`relative transition-all duration-300 hover:shadow-xl motion-safe:hover:scale-105 ${
-                      plan.popular 
-                        ? "border-primary shadow-lg ring-1 ring-primary/20" 
-                        : "hover:border-primary/50"
-                    } bg-card/50 backdrop-blur-sm`}
-                  >
+      {/* Hero + plans */}
+      <section className="relative -mt-14 overflow-hidden pt-14">
+        <HeroBackdrop intensity="subtle" />
+        <div className="relative mx-auto w-full max-w-6xl px-4 pb-16 pt-14 sm:px-6 md:pt-20 lg:px-8">
+          <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
+            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-background/60 px-3 py-1 text-xs font-medium text-muted-foreground shadow-sm backdrop-blur">
+              <Sparkles className="h-3.5 w-3.5 text-brand" />
+              Plain pricing — cancel anytime
+            </span>
+            <h1 className="mt-6 text-[38px] font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl md:text-[60px]">
+              Start free.{" "}
+              <span className="font-accent font-normal italic tracking-[-0.02em] text-gradient-brand">Scale when you write more.</span>
+            </h1>
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground md:text-lg">
+              Every plan unlocks all {TOOL_COUNT} tools and PlagiaAI. Begin with 1,000 free tokens, then subscribe or
+              top up only when you need more.
+            </p>
+          </div>
+
+          {/* Plan cards */}
+          <div className="mt-14 grid items-stretch gap-4 md:mt-16 lg:grid-cols-3 lg:gap-5">
+            {plans.map((plan) => {
+              const IconComponent = plan.icon ?? Gift
+              return (
+                <div
+                  key={plan.name}
+                  className={cn(
+                    "relative flex flex-col rounded-2xl border bg-card p-7 md:p-8",
+                    plan.popular ? "border-brand/50 shadow-sm" : "border-border",
+                  )}
+                >
+                  <div className="relative flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={cn(
+                          "inline-flex h-10 w-10 items-center justify-center rounded-xl border",
+                          plan.popular ? "border-brand/30 bg-brand/15" : "border-border bg-muted/60",
+                        )}
+                      >
+                        <IconComponent className={cn("h-[18px] w-[18px]", plan.popular ? "text-brand" : "text-foreground/70")} />
+                      </span>
+                      <div>
+                        <h2 className="text-lg font-semibold tracking-tight">{plan.name}</h2>
+                        <p className="text-[13px] text-muted-foreground">{plan.description}</p>
+                      </div>
+                    </div>
                     {plan.popular && (
-                      <div className="absolute -top-4 left-0 right-0 mx-auto w-36 rounded-full bg-gradient-to-r from-primary to-primary/80 px-4 py-2 text-center text-sm font-semibold text-primary-foreground shadow-lg">
-                        Most Popular
-                      </div>
+                      <span className="shrink-0 rounded-full bg-brand/10 px-2.5 py-1 text-[11px] font-medium text-brand-muted">
+                        Most popular
+                      </span>
                     )}
-                    <CardHeader className="p-8 pb-4">
-                      <div className="flex items-center gap-3 mb-4">
-                        {IconComponent && (
-                          <div className="p-2 bg-primary/10 rounded-lg">
-                            <IconComponent className="h-5 w-5 text-primary" />
-                          </div>
-                        )}
-                        <div>
-                          <h3 className="text-2xl font-bold text-foreground">{plan.name}</h3>
-                          <p className="text-sm text-muted-foreground">{plan.description}</p>
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        <div className="flex items-baseline gap-2">
-                          <span className="text-4xl font-bold text-foreground">{plan.price}</span>
-                          <span className="text-muted-foreground">/ {plan.period}</span>
-                        </div>
-                        {plan.yearlyPrice && (
-                          <div className="space-y-1">
-                            <p className="text-sm text-muted-foreground">
-                              {plan.yearlyPrice} when billed yearly
-                            </p>
-                            {plan.savings && (
-                              <div className="inline-flex items-center gap-1 bg-green-100 dark:bg-green-900/20 text-green-700 dark:text-green-400 px-2 py-1 rounded-full text-xs font-medium">
-                                <Check className="h-3 w-3" />
-                                {plan.savings}
-                              </div>
+                  </div>
+
+                  <div className="relative mt-8">
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-5xl font-semibold tracking-[-0.04em] tabular-nums">{plan.price}</span>
+                      <span className="text-sm text-muted-foreground">/ {plan.period}</span>
+                    </div>
+                    <div className="mt-2 flex min-h-[26px] flex-wrap items-center gap-2">
+                      {plan.yearlyPrice ? (
+                        <>
+                          <span className="text-[13px] text-muted-foreground">{plan.yearlyPrice} when billed yearly</span>
+                          {plan.savings && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                              <Check className="h-3 w-3" />
+                              {plan.savings}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-[13px] text-muted-foreground">No credit card needed</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <Button
+                    className={cn(
+                      "relative mt-7 h-11 w-full rounded-full text-[15px] font-semibold",
+                      plan.button.variant === "default"
+                        ? "bg-brand text-brand-foreground hover:bg-brand/90"
+                        : "border-border bg-background/60 hover:border-foreground/25 hover:bg-accent",
+                    )}
+                    variant={plan.button.variant}
+                    size="lg"
+                    onClick={() => handleGetStarted(plan.name, plan.priceId)}
+                    disabled={plan.name === "Free" && user ? true : false}
+                  >
+                    {plan.button.text}
+                  </Button>
+
+                  <div className="relative mt-8 border-t border-border/70 pt-6">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+                      What&apos;s included
+                    </p>
+                    <ul className="mt-4 space-y-3">
+                      {plan.features.map((feature) => (
+                        <li key={feature} className="flex items-start gap-3">
+                          <span
+                            className={cn(
+                              "mt-0.5 inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full",
+                              plan.popular ? "bg-brand/15 text-brand" : "bg-muted text-foreground/70",
                             )}
-                          </div>
-                        )}
-                      </div>
-                    </CardHeader>
-                    <CardContent className="p-8 pt-4">
-                      <Button
-                        className={`w-full mb-6 font-semibold transition-all ${
-                          plan.button.variant === "default" 
-                            ? "bg-gradient-to-r from-primary to-primary/90 hover:from-primary/90 hover:to-primary text-primary-foreground shadow-lg hover:shadow-xl" 
-                            : "border-2 hover:border-primary hover:bg-primary/5"
-                        }`}
-                        variant={plan.button.variant}
-                        size="lg"
-                        onClick={() => handleGetStarted(plan.name, plan.priceId)}
-                        disabled={plan.name === "Free" && user ? true : false}
-                      >
-                        {plan.button.text}
-                      </Button>
-                      <div className="space-y-4">
-                        <div className="text-sm font-semibold text-foreground mb-3">
-                          What&apos;s included:
-                        </div>
-                        {plan.features.map((feature) => (
-                          <div key={feature} className="flex items-start gap-3">
-                            <div className="mt-0.5 p-1 bg-primary/10 rounded-full">
-                              <Check className="h-3 w-3 text-primary" />
-                            </div>
-                            <span className="text-sm text-muted-foreground leading-relaxed">{feature}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </CardContent>
-                  </Card>
-                )
-              })}
-            </div>
-
-            {/* Custom Plan Slider - Moved above tools */}
-            <div className="mt-16">
-              <CustomPlanSlider user={user} />
-            </div>
-
-            {/* Tools Included Section */}
-            <div className="mt-20">
-              <div className="text-center mb-12">
-                <h2 className="text-3xl font-bold mb-4">All Plans Include These Tools</h2>
-                <p className="text-muted-foreground max-w-2xl mx-auto">
-                  Get access to our complete suite of writing, image, and voice tools with any plan
-                </p>
-              </div>
-
-              <div className="max-w-7xl mx-auto space-y-10">
-                {/* Writing Tools */}
-                <div>
-                  <div className="flex items-center gap-2.5 mb-4">
-                    <div className="p-1.5 rounded-lg bg-blue-500/10">
-                      <Pen className="h-4 w-4 text-blue-500" />
-                    </div>
-                    <h3 className="text-lg font-semibold text-foreground">Writing Tools</h3>
-                    <div className="flex-1 h-px bg-border ml-2" />
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
-                    {[
-                      { name: "Plagiarism Checker", icon: Shield, color: "text-blue-500" },
-                      { name: "AI Detector", icon: Brain, color: "text-purple-500" },
-                      { name: "AI Humanizer", icon: Wand2, color: "text-pink-500" },
-                      { name: "Paraphraser", icon: RefreshCw, color: "text-cyan-500" },
-                      { name: "Summarizer", icon: FileText, color: "text-green-500" },
-                      { name: "Grammar Checker", icon: CheckCircle2, color: "text-emerald-500" },
-                      { name: "Word Counter", icon: Hash, color: "text-orange-500", isFree: true },
-                    ].map((tool) => (
-                      <div
-                        key={tool.name}
-                        className="group relative flex flex-col items-center p-4 md:p-5 rounded-xl border border-gray-200/60 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700 bg-transparent hover:bg-gray-50/50 dark:hover:bg-gray-900/30 transition-all duration-200"
-                      >
-                        <tool.icon className={`h-6 w-6 md:h-7 md:w-7 ${tool.color} mb-2 transition-transform duration-200 motion-safe:group-hover:scale-110`} />
-                        <span className="font-medium text-xs md:text-sm text-center text-gray-900 dark:text-gray-100 leading-tight">{tool.name}</span>
-                        {tool.isFree && (
-                          <span className="absolute top-1.5 right-1.5 text-[8px] font-semibold px-1.5 py-0.5 bg-green-500/10 text-green-600 dark:text-green-400 rounded-full">FREE</span>
-                        )}
-                      </div>
-                    ))}
+                          >
+                            <Check className="h-3 w-3" strokeWidth={2.5} />
+                          </span>
+                          <span className="text-sm leading-relaxed text-foreground/85">{feature}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 </div>
-
-                {/* Image & Visual Tools */}
-                <div>
-                  <div className="flex items-center gap-2.5 mb-4">
-                    <div className="p-1.5 rounded-lg bg-rose-500/10">
-                      <ImageIcon className="h-4 w-4 text-rose-500" />
-                    </div>
-                    <h3 className="text-lg font-semibold text-foreground">Image & Visual</h3>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-300 rounded-full">Uses Image Tokens</span>
-                    <div className="flex-1 h-px bg-border ml-2" />
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    {[
-                      { name: "Image to Text", icon: Image, color: "text-rose-500" },
-                      { name: "Infographic Generator", icon: BarChart3, color: "text-amber-500" },
-                      { name: "Thumbnail Generator", icon: ImagePlus, color: "text-violet-500" },
-                      { name: "Chart Generator", icon: PieChart, color: "text-teal-500" },
-                    ].map((tool) => (
-                      <div
-                        key={tool.name}
-                        className="group flex flex-col items-center p-4 md:p-5 rounded-xl border border-gray-200/60 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700 bg-transparent hover:bg-gray-50/50 dark:hover:bg-gray-900/30 transition-all duration-200"
-                      >
-                        <tool.icon className={`h-6 w-6 md:h-7 md:w-7 ${tool.color} mb-2 transition-transform duration-200 motion-safe:group-hover:scale-110`} />
-                        <span className="font-medium text-xs md:text-sm text-center text-gray-900 dark:text-gray-100 leading-tight">{tool.name}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Voice & Audio Tools */}
-                <div>
-                  <div className="flex items-center gap-2.5 mb-4">
-                    <div className="p-1.5 rounded-lg bg-indigo-500/10">
-                      <AudioLines className="h-4 w-4 text-indigo-500" />
-                    </div>
-                    <h3 className="text-lg font-semibold text-foreground">Voice & Audio</h3>
-                    <div className="flex-1 h-px bg-border ml-2" />
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    {[
-                      { name: "Speech to Text", icon: Mic, color: "text-indigo-500" },
-                      { name: "Text to Speech", icon: Volume2, color: "text-sky-500", isFree: true },
-                      { name: "Voice to Essay", icon: FileEdit, color: "text-sky-600" },
-                      { name: "Audio Summarizer", icon: FileAudio, color: "text-orange-600" },
-                    ].map((tool) => (
-                      <div
-                        key={tool.name}
-                        className="group relative flex flex-col items-center p-4 md:p-5 rounded-xl border border-gray-200/60 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700 bg-transparent hover:bg-gray-50/50 dark:hover:bg-gray-900/30 transition-all duration-200"
-                      >
-                        <tool.icon className={`h-6 w-6 md:h-7 md:w-7 ${tool.color} mb-2 transition-transform duration-200 motion-safe:group-hover:scale-110`} />
-                        <span className="font-medium text-xs md:text-sm text-center text-gray-900 dark:text-gray-100 leading-tight">{tool.name}</span>
-                        {tool.isFree && (
-                          <span className="absolute top-1.5 right-1.5 text-[8px] font-semibold px-1.5 py-0.5 bg-green-500/10 text-green-600 dark:text-green-400 rounded-full">FREE</span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
+              )
+            })}
           </div>
-        </section>
 
-        {/* Trust Section */}
-        <TrustSection />
+          {/* Assurances */}
+          <ul className="mt-10 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 md:mt-12">
+            {ASSURANCES.map(({ icon: Icon, label }) => (
+              <li key={label} className="inline-flex items-center gap-2 text-[13px] text-muted-foreground">
+                <Icon className="h-4 w-4 text-foreground/60" />
+                {label}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
 
-        {/* FAQ Section */}
-        <section className="container mx-auto px-4 py-16">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold mb-4">Frequently Asked Questions</h2>
-            <p className="text-muted-foreground">Everything you need to know about our pricing</p>
+      {/* One-time top-ups */}
+      <section id="top-up" className="scroll-mt-20 border-t border-border/60 py-16 md:py-24">
+        <div className="mx-auto grid w-full max-w-6xl items-start gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-14 lg:px-8">
+          <div className="lg:pt-8">
+            <h2 className="text-2xl font-semibold tracking-[-0.03em] md:text-3xl">Rather not subscribe? Top up.</h2>
+            <p className="mt-3 max-w-md text-[15px] leading-relaxed text-muted-foreground">
+              Pick exactly how many tokens you want and pay once. Good for a single big assignment or a busy month.
+            </p>
           </div>
-          <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-            <div className="space-y-6">
-              <div>
-                <h3 className="font-semibold mb-2">Can I change plans anytime?</h3>
-                <p className="text-sm text-muted-foreground">
-                  Yes, you can upgrade or downgrade your plan at any time. Changes take effect immediately.
-                </p>
-              </div>
-              <div>
-                <h3 className="font-semibold mb-2">Is my content secure?</h3>
-                <p className="text-sm text-muted-foreground">
-                  Yes. Your content is sent over HTTPS, and only a short preview of each run is saved to your private history so you can revisit results. Your documents are never shared or used to train models.
-                </p>
-              </div>
-              <div>
-                <h3 className="font-semibold mb-2">Do you offer refunds?</h3>
-                <p className="text-sm text-muted-foreground">
-                  Yes, we offer a 30-day money-back guarantee for all paid plans.
-                </p>
-              </div>
-            </div>
-            <div className="space-y-6">
-              <div>
-                <h3 className="font-semibold mb-2">How does plagiarism detection work?</h3>
-                <p className="text-sm text-muted-foreground">
-                  We use a language model to flag passages that read like common patterns and surface similarity signals worth a closer look. It is a writing aid, not a verdict.
-                </p>
-              </div>
-              <div>
-                <h3 className="font-semibold mb-2">How accurate is AI detection?</h3>
-                <p className="text-sm text-muted-foreground">
-                  AI detection is an estimate based on writing style. Treat the score as a signal worth investigating, not a definitive label.
-                </p>
-              </div>
-              <div>
-                <h3 className="font-semibold mb-2">Do you support team accounts?</h3>
-                <p className="text-sm text-muted-foreground">
-                  Yes, our Premium plan includes team collaboration tools and user management.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
+          <CustomPlanSlider user={user} />
+        </div>
+      </section>
+
+      <section className="border-t border-border/60">
+        <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
+          <TokenPrimer showPricingLink={false} className="py-16 md:py-20" />
+        </div>
+      </section>
+
+      <FAQ
+        items={PRICING_FAQ}
+        width="narrow"
+        title="Pricing questions"
+        description="Everything you need to know about plans, tokens and billing."
+      />
     </div>
   )
 }

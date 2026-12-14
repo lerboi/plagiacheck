@@ -33,5 +33,5 @@ The page exposes Copy / Clear / Download (.txt) actions that operate on the text
 
 ## Common edits
 
-- This tool's "FREE" badge is set in `components/nav.tsx` via `isFree: true` on the Word Counter entry. Keep them in sync.
+- This tool's "FREE" badge is set via `isFree: true` on the Word Counter entry in `lib/tools-catalog.ts` (nav, footer, directory and headers all read it).
 - If you want to gate this behind auth in the future, you'd need to add a token check, an API route, and update both the home page and nav.

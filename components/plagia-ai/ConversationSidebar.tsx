@@ -407,7 +407,7 @@ export function ConversationSidebar({
   // Inline (desktop) mode — width-transition collapse.
   return (
     <aside
-      className={`hidden lg:flex shrink-0 flex-col border-r border-border bg-card/30 overflow-hidden transition-[width] duration-200 ease-out ${
+      className={`hidden lg:flex shrink-0 flex-col border-r border-border bg-card/60 backdrop-blur-sm overflow-hidden transition-[width] duration-200 ease-out ${
         collapsed ? "w-14" : "w-[260px]"
       }`}
       aria-label="Conversation history"

@@ -81,102 +81,72 @@ export const CustomPlanSlider: React.FC<CustomPlanSliderProps> = ({ user }) => {
     }
   }
 
+  const isWords = tokenType === "words"
+  const sliderClass =
+    "py-1 [&_.relative]:h-1.5 [&_.relative]:bg-muted [&_.relative>.absolute]:bg-brand [&_[role=slider]]:h-5 [&_[role=slider]]:w-5 [&_[role=slider]]:border-2 [&_[role=slider]]:border-brand [&_[role=slider]]:bg-background [&_[role=slider]]:shadow-sm"
+
   return (
-    <div className="flex justify-center w-full">
+    <div className="w-full">
       <motion.div
-        className="p-8 md:p-10 w-full max-w-3xl rounded-2xl border border-border bg-card"
-        initial={{ opacity: 0, y: 20 }}
+        className="w-full rounded-2xl border border-border bg-card p-6 md:p-8"
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
+        transition={{ duration: 0.4 }}
       >
         {/* Header */}
-        <div className="text-center mb-8">
-          <h2 className="text-2xl md:text-3xl font-bold">Customize Your Tokens</h2>
-          <p className="text-muted-foreground mt-2 text-sm">
-            One-time purchase, no subscription. Pick exactly what you need.
-          </p>
+        <div className="flex items-baseline justify-between gap-4">
+          <h3 className="text-base font-semibold tracking-[-0.01em]">Custom top-up</h3>
+          <span className="text-xs text-muted-foreground">One-time purchase</span>
         </div>
 
         {/* Token type toggle */}
-        <div className="flex rounded-xl border border-border p-1 mb-8 bg-muted/40">
+        <div
+          role="tablist"
+          aria-label="Token type"
+          className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1"
+        >
           {(["words", "images"] as TokenType[]).map((type) => {
             const isActive = tokenType === type
             const Icon = type === "words" ? FileText : ImageIcon
-            const label = type === "words" ? "Word Tokens" : "Image Tokens"
-            const description =
-              type === "words"
-                ? "For all writing & analysis tools"
-                : "For image, chart & infographic tools"
+            const label = type === "words" ? "Word tokens" : "Image tokens"
             return (
               <button
                 key={type}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
                 onClick={() => setTokenType(type)}
-                className={`flex-1 flex items-center gap-3 px-4 py-3 rounded-lg text-left transition-all duration-200 ${
+                className={`inline-flex h-9 items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
                   isActive
-                    ? type === "words"
-                      ? "bg-background shadow-sm border border-border"
-                      : "bg-background shadow-sm border border-border"
-                    : "hover:bg-background/50"
+                    ? "bg-background text-foreground shadow-sm ring-1 ring-border"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                    isActive
-                      ? type === "words"
-                        ? "bg-blue-500/15"
-                        : "bg-rose-500/15"
-                      : "bg-muted"
-                  }`}
-                >
-                  <Icon
-                    className={`h-4 w-4 transition-colors ${
-                      isActive
-                        ? type === "words"
-                          ? "text-blue-500"
-                          : "text-rose-500"
-                        : "text-muted-foreground"
-                    }`}
-                  />
-                </div>
-                <div className="min-w-0">
-                  <p
-                    className={`text-sm font-semibold leading-none ${
-                      isActive ? "text-foreground" : "text-muted-foreground"
-                    }`}
-                  >
-                    {label}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-0.5 leading-tight">
-                    {description}
-                  </p>
-                </div>
+                <Icon className="h-4 w-4" />
+                {label}
               </button>
             )
           })}
         </div>
 
         {/* Slider section */}
-        <AnimatePresence mode="wait">
-          {tokenType === "words" ? (
+        <AnimatePresence mode="wait" initial={false}>
+          {isWords ? (
             <motion.div
               key="words"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.2 }}
-              className="space-y-6"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="mt-7"
             >
-              {/* Count display */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-blue-500" />
-                  <span className="text-sm font-medium">Word Tokens</span>
-                </div>
-                <div className="text-right">
-                  <span className="text-2xl font-bold tabular-nums">{wordCount.toLocaleString()}</span>
-                  <span className="text-sm text-muted-foreground ml-1">words</span>
-                </div>
-              </div>
+              <p className="text-xs text-muted-foreground">You get</p>
+              <p className="mt-1 flex items-baseline gap-2">
+                <span className="text-4xl font-semibold tracking-[-0.03em] tabular-nums">
+                  {wordCount.toLocaleString()}
+                </span>
+                <span className="text-sm text-muted-foreground">word tokens</span>
+              </p>
 
               <Slider
                 min={WORD_MIN}
@@ -184,39 +154,36 @@ export const CustomPlanSlider: React.FC<CustomPlanSliderProps> = ({ user }) => {
                 step={WORD_STEP}
                 value={[wordCount]}
                 onValueChange={(v) => setWordCount(v[0])}
-                className="[&_[role=slider]]:bg-blue-500 [&_[role=slider]]:border-blue-500 [&_.relative>.absolute]:bg-blue-500"
+                className={`mt-6 ${sliderClass}`}
+                aria-label="Word tokens"
               />
 
-              <div className="flex justify-between text-xs text-muted-foreground">
+              <div className="mt-3 flex justify-between font-mono text-[11px] text-muted-foreground tabular-nums">
                 <span>250</span>
                 <span>5,000</span>
                 <span>10,000</span>
               </div>
 
-              <p className="text-xs text-muted-foreground">
-                Used by: plagiarism checker, AI detector, AI humanizer, paraphraser, summarizer, grammar checker, speech-to-text, and voice tools.
+              <p className="mt-5 text-[13px] leading-relaxed text-muted-foreground">
+                For the plagiarism checker, AI detector, humanizer, paraphraser, summarizer, grammar checker and voice tools.
               </p>
             </motion.div>
           ) : (
             <motion.div
               key="images"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.2 }}
-              className="space-y-6"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="mt-7"
             >
-              {/* Count display */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <ImageIcon className="h-4 w-4 text-rose-500" />
-                  <span className="text-sm font-medium">Image Tokens</span>
-                </div>
-                <div className="text-right">
-                  <span className="text-2xl font-bold tabular-nums">{imageCount.toLocaleString()}</span>
-                  <span className="text-sm text-muted-foreground ml-1">images</span>
-                </div>
-              </div>
+              <p className="text-xs text-muted-foreground">You get</p>
+              <p className="mt-1 flex items-baseline gap-2">
+                <span className="text-4xl font-semibold tracking-[-0.03em] tabular-nums">
+                  {imageCount.toLocaleString()}
+                </span>
+                <span className="text-sm text-muted-foreground">image tokens</span>
+              </p>
 
               <Slider
                 min={IMAGE_MIN}
@@ -224,50 +191,32 @@ export const CustomPlanSlider: React.FC<CustomPlanSliderProps> = ({ user }) => {
                 step={IMAGE_STEP}
                 value={[imageCount]}
                 onValueChange={(v) => setImageCount(v[0])}
-                className="[&_[role=slider]]:bg-rose-500 [&_[role=slider]]:border-rose-500 [&_.relative>.absolute]:bg-rose-500"
+                className={`mt-6 ${sliderClass}`}
+                aria-label="Image tokens"
               />
 
-              <div className="flex justify-between text-xs text-muted-foreground">
+              <div className="mt-3 flex justify-between font-mono text-[11px] text-muted-foreground tabular-nums">
                 <span>50</span>
                 <span>1,000</span>
                 <span>2,000</span>
               </div>
 
-              {/* Cost per token hint */}
-              <div className="flex gap-4 text-xs text-muted-foreground">
-                <span>Image to Text: <strong className="text-foreground">1 token</strong> per image</span>
-                <span>Charts / Infographics / Thumbnails: <strong className="text-foreground">2 tokens</strong> per generation</span>
-              </div>
+              <p className="mt-5 text-[13px] leading-relaxed text-muted-foreground">
+                Image to Text uses 1 token per image. Charts, infographics and thumbnails use 2 per generation.
+              </p>
             </motion.div>
           )}
         </AnimatePresence>
 
         {/* Pricing summary + buy button */}
-        <div className="border-t border-border mt-8 pt-6 space-y-4">
-          <div className="space-y-1.5">
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">
-                {tokenType === "words"
-                  ? `${wordCount.toLocaleString()} word tokens`
-                  : `${imageCount.toLocaleString()} image tokens`}
-              </span>
-              <span className="font-medium">${totalPrice}</span>
-            </div>
-            <div className="flex justify-between items-baseline pt-2 border-t border-border">
-              <span className="font-semibold">Total</span>
-              <div className="text-right">
-                <span className="text-3xl font-bold">${totalPrice}</span>
-                <p className="text-xs text-muted-foreground">One-time purchase</p>
-              </div>
-            </div>
+        <div className="mt-7 border-t border-border pt-6">
+          <div className="flex items-baseline justify-between">
+            <span className="text-sm text-muted-foreground">Total</span>
+            <span className="text-3xl font-semibold tracking-[-0.03em] tabular-nums">${totalPrice}</span>
           </div>
 
           <Button
-            className={`w-full h-11 font-semibold text-white transition-colors ${
-              tokenType === "words"
-                ? "bg-blue-600 hover:bg-blue-700"
-                : "bg-rose-600 hover:bg-rose-700"
-            }`}
+            className="mt-5 h-11 w-full rounded-full bg-brand font-semibold text-brand-foreground transition-colors hover:bg-brand/90"
             onClick={handlePurchase}
             disabled={isLoading || totalPrice === 0}
           >
@@ -275,6 +224,7 @@ export const CustomPlanSlider: React.FC<CustomPlanSliderProps> = ({ user }) => {
               ? "Processing..."
               : `Buy ${tokenType === "words" ? "Word" : "Image"} Tokens — $${totalPrice}`}
           </Button>
+          <p className="mt-3 text-center text-xs text-muted-foreground">Secure checkout with Stripe. No subscription.</p>
         </div>
       </motion.div>
     </div>

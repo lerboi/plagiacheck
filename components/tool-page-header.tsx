@@ -1,7 +1,10 @@
 "use client"
 
+import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { motion, useReducedMotion } from "framer-motion"
-import type { LucideIcon } from "lucide-react"
+import { ChevronRight, type LucideIcon } from "lucide-react"
+import { ALL_TOOLS, TOOL_CATEGORIES } from "@/lib/tools-catalog"
 
 interface ToolPageHeaderProps {
   icon: LucideIcon
@@ -15,6 +18,12 @@ interface ToolPageHeaderProps {
   categoryColor: string
 }
 
+/**
+ * Header for every tool page: breadcrumb, icon + title, description and one
+ * quiet line of facts (which token the tool spends, refunds, PlagiaAI). Tool
+ * metadata is looked up from the catalogue by route, so pages keep passing
+ * the same props.
+ */
 export function ToolPageHeader({
   icon: Icon,
   title,
@@ -24,46 +33,83 @@ export function ToolPageHeader({
   iconBg,
   categoryColor,
 }: ToolPageHeaderProps) {
-  // FE-14 — soft entrance for the header. Falls back to no motion when
-  // the user has prefers-reduced-motion set.
   const prefersReducedMotion = useReducedMotion()
-  const motionProps = prefersReducedMotion
-    ? {}
-    : {
-        initial: { opacity: 0, y: 8 },
-        animate: { opacity: 1, y: 0 },
-        transition: { duration: 0.3, ease: "easeOut" as const },
-      }
+  const pathname = usePathname()
+  const tool = ALL_TOOLS.find((t) => t.href === pathname)
+  const cat = TOOL_CATEGORIES.find((c) => c.tools.some((t) => t.href === pathname))
+  const hue = tool?.hue ?? 255
 
-  // iconBg is expected to be "<bg-class> <border-class>"; fall back to a
-  // neutral border when only a single class is provided.
-  const ringBorderClass = iconBg.split(" ")[1] || "border-border"
+  const rise = (delay: number) =>
+    prefersReducedMotion
+      ? {}
+      : {
+          initial: { opacity: 0, y: 8 },
+          animate: { opacity: 1, y: 0 },
+          transition: { duration: 0.4, delay, ease: [0.22, 1, 0.36, 1] as const },
+        }
+
+  const facts: string[] = []
+  if (tool?.isFree) facts.push("Free, no tokens needed")
+  else if (tool?.usesImageTokens) facts.push("Uses image tokens", "Refunded if a run fails")
+  else if (tool) facts.push("Uses text tokens", "Refunded if a run fails")
 
   return (
-    <motion.div {...motionProps} className="border-b border-border">
-      <div className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-14 flex items-center justify-between gap-8">
-        {/* Left — text */}
-        <div className="space-y-3 flex-1 min-w-0">
-          <p className={`text-xs font-semibold uppercase tracking-widest ${categoryColor}`}>
-            {category}
-          </p>
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight leading-[1.1]">
-            {title}
-          </h1>
-          <p className="text-base text-muted-foreground max-w-md leading-relaxed">
-            {description}
-          </p>
-        </div>
+    <header className="relative -mt-14 overflow-hidden border-b border-border/70 pt-14">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-48 -top-48 h-[30rem] w-[30rem] rounded-full opacity-40 blur-3xl dark:opacity-25"
+        style={{ background: `radial-gradient(closest-side, hsl(${hue} 90% 60% / 0.35), transparent)` }}
+      />
 
-        {/* Right — icon */}
-        <div className="hidden md:flex shrink-0 items-center justify-center relative">
-          <div className={`relative flex h-20 w-20 items-center justify-center rounded-2xl border ${iconBg}`}>
-            <Icon className={`h-9 w-9 ${iconColor}`} strokeWidth={1.5} />
-          </div>
-          <div className={`absolute w-28 h-28 rounded-full border border-dashed opacity-15 ${ringBorderClass}`} />
-          <div className={`absolute w-36 h-36 rounded-full border opacity-[0.08] ${ringBorderClass}`} />
-        </div>
+      <div className="relative mx-auto w-full max-w-screen-2xl px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+        <motion.nav {...rise(0)} aria-label="Breadcrumb">
+          <ol className="flex flex-wrap items-center gap-1 text-[12.5px] text-muted-foreground">
+            <li>
+              <Link href="/all-tools" className="transition-colors hover:text-foreground">
+                Tools
+              </Link>
+            </li>
+            <li aria-hidden="true">
+              <ChevronRight className="h-3 w-3 opacity-60" />
+            </li>
+            <li>
+              <Link
+                href={cat ? `/all-tools#${cat.key}` : "/all-tools"}
+                className={`transition-colors hover:text-foreground ${categoryColor}`}
+              >
+                {category}
+              </Link>
+            </li>
+            <li aria-hidden="true">
+              <ChevronRight className="h-3 w-3 opacity-60" />
+            </li>
+            <li aria-current="page" className="text-foreground/80">
+              {title}
+            </li>
+          </ol>
+        </motion.nav>
+
+        <motion.div {...rise(0.05)} className="mt-5 flex items-center gap-3.5">
+          <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${iconBg}`}>
+            <Icon className={`h-5 w-5 ${iconColor}`} strokeWidth={1.75} />
+          </span>
+          <h1 className="text-3xl font-semibold leading-tight tracking-[-0.035em] sm:text-4xl md:text-[44px]">{title}</h1>
+        </motion.div>
+
+        <motion.p {...rise(0.1)} className="mt-3 max-w-2xl text-base leading-relaxed text-muted-foreground text-pretty">
+          {description}
+        </motion.p>
+
+        {facts.length > 0 && (
+          <motion.p {...rise(0.15)} className="mt-4 text-[13px] text-muted-foreground">
+            {facts.join(" · ")}
+            <span aria-hidden="true"> · </span>
+            <Link href="/" className="text-foreground/80 underline decoration-border underline-offset-4 hover:decoration-foreground">
+              Also runs in PlagiaAI
+            </Link>
+          </motion.p>
+        )}
       </div>
-    </motion.div>
+    </header>
   )
 }

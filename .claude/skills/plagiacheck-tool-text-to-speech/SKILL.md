@@ -40,4 +40,4 @@ There is **no `/api/text-to-speech` route**. Don't add one — the tool is inten
 
 ## Why "FREE" — keep it that way
 
-This tool is one of the platform's two free entry points (alongside `/word-counter`). The "FREE" badge in `components/nav.tsx` is set via `isFree: true`. Do not gate it behind tokens without explicit user direction.
+This tool is one of the platform's two free entry points (alongside `/word-counter`). The "FREE" badge is set via `isFree: true` on its entry in `lib/tools-catalog.ts`. Do not gate it behind tokens without explicit user direction.
