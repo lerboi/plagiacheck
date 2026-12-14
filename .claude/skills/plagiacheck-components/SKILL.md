@@ -50,6 +50,7 @@ When you add a new tool:
 - Brand: `components/brand/Logo.tsx` (`LogoMark`, `Wordmark`, `Logo`).
 - Marketing primitives: `components/marketing/primitives.tsx` (`Eyebrow`, `Pill`, `SectionHeading`, `HeroBackdrop`, `HairlineLabel`) and `components/marketing/TokenPrimer.tsx`.
 - Home sections: `components/home/FeatureBento.tsx`, `components/home/HomeSections.tsx` (`HowItWorks`, `PrivacyBand`, `ClosingCta`), `components/home/home-faq.ts`.
+- PlagiaAI preferences: `components/plagia-ai/PreferencesPopover.tsx`, opened from the Preferences button in the composer toolbar. Anchored popover on desktop, bottom sheet on phones; edits auto-save (debounced) via `savePreferences`. The conversation sidebar starts collapsed to its icon rail.
 - Other pages: `components/all-tools/ToolDirectory.tsx` (search + filter), `components/auth/AuthShowcase.tsx` (sign-in brand panel), `components/legal/LegalLayout.tsx` + `LegalToc.tsx` (terms/privacy).
 
 ## Tool-page primitives
