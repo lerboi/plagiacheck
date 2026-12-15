@@ -5,7 +5,7 @@ export const HOME_FAQ: FAQItem[] = [
   {
     question: "What is Plagiacheck?",
     answer:
-      "Plagiacheck is a set of fifteen AI tools for writing, images and voice — a plagiarism checker, AI detector, AI humanizer, paraphraser, summarizer, grammar checker, chart and infographic generators, speech tools and more — plus PlagiaAI, a chat assistant that runs them for you.",
+      "Plagiacheck is a toolkit for students and writers: a plagiarism checker that compares your work with real web sources, AI detector, paraphraser, summarizer and grammar checker; study tools such as flashcards, practice quizzes, essay outlines and citations; free file converters (PDF to Word, Word to PDF, image and PDF tools); image and voice tools; plus PlagiaAI, a chat assistant that runs the AI tools for you.",
   },
   {
     question: "How does PlagiaAI work?",
@@ -15,7 +15,7 @@ export const HOME_FAQ: FAQItem[] = [
   {
     question: "Is Plagiacheck free to use?",
     answer:
-      "New accounts start with 1,000 free text tokens, no card required. Word Counter and Text to Speech are always free and never use tokens. When you need more, you can top up or subscribe on the pricing page.",
+      "New accounts start with 1,000 free text tokens, no card required. The file converters, Citation Generator, GPA Calculator, Word Counter and Text to Speech are always free and never use tokens. When you need more, you can top up or subscribe on the pricing page.",
   },
   {
     question: "What are tokens and how are they charged?",

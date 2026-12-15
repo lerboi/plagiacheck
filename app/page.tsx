@@ -8,12 +8,12 @@ import { HOME_FAQ } from "@/components/home/home-faq"
 export const metadata: Metadata = {
   title: "Plagiacheck — AI plagiarism checker, paraphraser, summarizer & 12 more writing tools",
   description:
-    "One chat, 15 AI writing tools. Plagiarism detection, paraphrasing, summarization, AI detection, grammar checking, charts, infographics, and more — all driven by PlagiaAI.",
+    "One chat for your writing: plagiarism checks against web sources, paraphrasing, summaries, AI detection and grammar, plus free PDF and image converters, flashcards, quizzes and citations.",
   alternates: { canonical: "/" },
   openGraph: {
     title: "Plagiacheck — One chat, every writing tool",
     description:
-      "Chat with PlagiaAI to run any of 15 tools: plagiarism checker, paraphraser, summarizer, AI detector, grammar checker, and more.",
+      "Chat with PlagiaAI to check plagiarism, paraphrase, summarize, detect AI writing and fix grammar, plus free converters and study tools.",
     type: "website",
     url: "/",
   },

@@ -2,14 +2,14 @@ import type { Metadata } from "next"
 import PlagiarismCheckerContent from "./content"
 
 export const metadata: Metadata = {
-  title: "Plagiarism Checker — Plagiacheck",
+  title: "Plagiarism Checker · Plagiacheck",
   description:
-    "AI-powered plagiarism detection with sentence-level highlighting. Paste your text or upload a .txt/.md file and get a similarity report in seconds.",
+    "Check essays for plagiarism against real web sources. See every matching passage, its source and similarity, then rewrite or cite.",
   alternates: { canonical: "/plagiarism-checker" },
   openGraph: {
-    title: "Plagiarism Checker — Plagiacheck",
+    title: "Plagiarism Checker · Plagiacheck",
     description:
-      "AI-powered plagiarism detection with sentence-level highlighting. Paste your text or upload a file to get a similarity report in seconds.",
+      "Check essays for plagiarism against real web sources, with sentence-level highlights and source links.",
     type: "website",
     url: "/plagiarism-checker",
   },

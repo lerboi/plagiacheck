@@ -131,7 +131,7 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
   {
     name: "generate_infographic",
     description:
-      "Generate a deterministic SVG infographic from source content (title, intro, key stats, sections, conclusion are extracted automatically). Examples: \"turn this article into an infographic\", \"make a visual summary of this essay\", \"infographic of these stats\". For data charts use `generate_chart`; for a single cover image use `generate_thumbnail`. Costs image tokens (paid currency, separate from text tokens) — ask the user to confirm before the first image-token call of the conversation.",
+      "Generate a deterministic SVG infographic from source content (title, intro, key stats, sections, conclusion are extracted automatically). Examples: \"turn this article into an infographic\", \"make a visual summary of this essay\", \"infographic of these stats\". For data charts use `generate_chart`; for a single cover image use `generate_thumbnail`. Costs image tokens (paid currency, separate from text tokens) The app shows the user a cost confirmation before it runs, so call it directly once the request is clear.",
     parameters: {
       type: "object",
       properties: {
@@ -147,7 +147,7 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
   {
     name: "generate_chart",
     description:
-      "Generate an SVG chart, diagram, or visualization. Supports bar, line, pie, flowchart, mindmap, timeline, and comparison types — 'auto-detect' picks the best fit. Examples: \"bar chart of Q1-Q4 sales\", \"flowchart of the signup process\", \"mind map of productivity habits\", \"timeline of the moon landings\", \"compare React vs Vue vs Svelte\", \"pie chart of survey results\". Costs image tokens — ask the user to confirm before the first image-token call of the conversation.",
+      "Generate an SVG chart, diagram, or visualization. Supports bar, line, pie, flowchart, mindmap, timeline, and comparison types — 'auto-detect' picks the best fit. Examples: \"bar chart of Q1-Q4 sales\", \"flowchart of the signup process\", \"mind map of productivity habits\", \"timeline of the moon landings\", \"compare React vs Vue vs Svelte\", \"pie chart of survey results\". Costs image tokens The app shows the user a cost confirmation before it runs, so call it directly once the request is clear.",
     parameters: {
       type: "object",
       properties: {
@@ -225,7 +225,7 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
   {
     name: "generate_thumbnail",
     description:
-      "Generate a 1200x630 SVG thumbnail / cover image with a title and styled gradient background. Examples: \"YouTube thumbnail for my new video about X\", \"blog header image titled X\", \"OG / social preview for my post\", \"cover image for this article\". Costs image tokens — ask the user to confirm before the first image-token call of the conversation.",
+      "Generate a 1200x630 SVG thumbnail / cover image with a title and styled gradient background. Examples: \"YouTube thumbnail for my new video about X\", \"blog header image titled X\", \"OG / social preview for my post\", \"cover image for this article\". Costs image tokens The app shows the user a cost confirmation before it runs, so call it directly once the request is clear.",
     parameters: {
       type: "object",
       properties: {

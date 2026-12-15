@@ -1,287 +1,156 @@
-import { ai } from '@/lib/ai';
-import { getUserFromRequest } from '@/lib/server-auth';
-import {
-  calculateTextTokenCost,
-  deductTextTokens,
-  refundTextTokens,
-} from '@/lib/server-tokens';
-import { recordToolUse } from '@/lib/server-history';
+import { z } from "zod"
 
+import { ai } from "@/lib/ai"
+import { aiEstimateCheck, webPlagiarismCheck, WebSearchUnavailable, type WebCheckResult } from "@/lib/plagiarism/web-check"
+import { getUserFromRequest } from "@/lib/server-auth"
+import { recordToolUse } from "@/lib/server-history"
+import { calculateTextTokenCost, deductTextTokens, refundTextTokens } from "@/lib/server-tokens"
 
-const MAX_INPUT_LENGTH = 50_000;
+/**
+ * Plagiarism check, streamed as server-sent events.
+ *
+ * Events: `{ progress, message }` while working, then one
+ * `{ progress: 100, result, remainingTokens, tokensUsed }`, or
+ * `{ progress: 100, error }`. The result keeps the original fields
+ * (plagiarismPercentage, matches[].text/startIndex/endIndex/similarity/reason)
+ * that PlagiaAI reads, and adds sources, per-match source links and stats.
+ */
 
-function detectPotentialPlagiarism(text: string): { matches: any[], score: number } {
-  const matches: any[] = [];
-  const words = text.toLowerCase().split(/\s+/);
-  const wordCount: { [key: string]: number } = {};
+export const maxDuration = 60
 
-  words.forEach((word) => {
-    if (word.length > 6) {
-      wordCount[word] = (wordCount[word] || 0) + 1;
-    }
-  });
+const MAX_INPUT_LENGTH = 50_000
 
-  let totalSimilarity = 0;
-  let matchCount = 0;
-
-  Object.entries(wordCount).forEach(([word, count]) => {
-    if (count > 5) {
-      const similarity = Math.min(count * 10, 70);
-      matches.push({
-        text: `Repeated word: "${word}" appears ${count} times`,
-        similarity,
-      });
-      totalSimilarity += similarity;
-      matchCount++;
-    }
-  });
-
-  const averageSimilarity = matchCount > 0 ? totalSimilarity / matchCount : 0;
-
-  return {
-    matches: matches.slice(0, 3),
-    score: Math.min(averageSimilarity * 0.5, 25),
-  };
-}
-
-function extractJSON(content: string): any {
-  try {
-    return JSON.parse(content);
-  } catch {
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      try {
-        return JSON.parse(jsonMatch[0]);
-      } catch {
-        return null;
-      }
-    }
-    return null;
-  }
-}
-
-const ENHANCED_SYSTEM_PROMPT = `You are an advanced plagiarism detection system. Analyze the input text for plagiarism and identify specific text segments that are potentially plagiarized.
-
-For each potentially plagiarized segment, you must:
-1. Extract the EXACT text from the input (word-for-word)
-2. Provide the start and end positions of that text in the original input
-3. Explain why it's flagged
-
-Return ONLY a valid JSON object with this exact structure:
-
-{
-  "plagiarismPercentage": number between 0 and 100,
-  "matches": [
-    {
-      "text": "exact text segment from input",
-      "startIndex": number (character position where match starts),
-      "endIndex": number (character position where match ends),
-      "similarity": number between 0 and 100,
-      "reason": "brief explanation of why this was flagged"
-    }
-  ]
-}
-
-IMPORTANT:
-- The "text" field must contain the EXACT text from the input
-- startIndex and endIndex must be accurate character positions
-- Only flag text that shows clear signs of plagiarism
-- Be precise with character positions for highlighting
-
-If no plagiarism is detected, return:
-{
-  "plagiarismPercentage": 0,
-  "matches": []
-}`;
+const Body = z.object({
+  text: z.string().min(1).max(MAX_INPUT_LENGTH),
+  options: z
+    .object({
+      excludeQuotes: z.boolean().optional(),
+      excludeReferences: z.boolean().optional(),
+      depth: z.enum(["quick", "standard", "deep"]).optional(),
+    })
+    .optional(),
+})
 
 export async function POST(req: Request) {
-  const user = await getUserFromRequest(req);
-  if (!user) {
-    return Response.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const user = await getUserFromRequest(req)
+  if (!user) return Response.json({ error: "Please sign in to check for plagiarism." }, { status: 401 })
 
-  const body = await req.json().catch(() => null);
-  const text: unknown = body?.text;
-
-  if (!text || typeof text !== 'string') {
-    return Response.json({ error: 'Missing or invalid text parameter' }, { status: 400 });
-  }
-
-  if (text.length > MAX_INPUT_LENGTH) {
+  const parsed = Body.safeParse(await req.json().catch(() => null))
+  if (!parsed.success) {
+    const tooLong = parsed.error.issues.some((i) => i.code === "too_big")
     return Response.json(
-      { error: `Text exceeds maximum length of ${MAX_INPUT_LENGTH} characters` },
-      { status: 400 }
-    );
+      { error: tooLong ? `Text exceeds the ${MAX_INPUT_LENGTH.toLocaleString()} character limit.` : "Add some text to check." },
+      { status: 400 },
+    )
+  }
+  const text = parsed.data.text
+  if (text.trim().split(/\s+/).length < 15) {
+    return Response.json({ error: "Add at least 15 words so there is something to compare." }, { status: 400 })
+  }
+  if (!ai.isConfigured()) return Response.json({ error: "The checker is temporarily unavailable." }, { status: 503 })
+
+  const opts = {
+    excludeQuotes: parsed.data.options?.excludeQuotes ?? true,
+    excludeReferences: parsed.data.options?.excludeReferences ?? true,
+    depth: parsed.data.options?.depth ?? "standard",
   }
 
-  if (!ai.isConfigured()) {
-    // Never charge for the keyword-frequency fallback alone — it exists to
-    // absorb transient AI failures, not to stand in for a missing API key.
-    return Response.json({ error: 'AI service not configured' }, { status: 500 });
+  const cost = calculateTextTokenCost(text)
+  let newBalance: number | null
+  try {
+    newBalance = await deductTextTokens(user.id, cost)
+  } catch (error) {
+    console.error("plagiarism deduct failed:", error)
+    return Response.json({ error: "Couldn't reach your token balance. Please try again." }, { status: 503 })
   }
-
-  const cost = calculateTextTokenCost(text);
-  const newBalance = await deductTextTokens(user.id, cost);
   if (newBalance === null) {
-    return Response.json(
-      { error: 'Insufficient tokens', code: 'INSUFFICIENT_TOKENS' },
-      { status: 402 }
-    );
+    return Response.json({ error: "Not enough tokens for this check.", code: "INSUFFICIENT_TOKENS" }, { status: 402 })
   }
 
-  const userId = user.id;
-  const inputText = text;
-  const encoder = new TextEncoder();
+  const userId = user.id
+  const encoder = new TextEncoder()
 
   const stream = new ReadableStream({
     async start(controller) {
-      let refunded = false;
-      let refundSucceeded = false;
-      const safeRefund = async () => {
-        if (refunded) return refundSucceeded;
-        refunded = true;
-        refundSucceeded = await refundTextTokens(userId, cost);
-        return refundSucceeded;
-      };
+      const send = (payload: Record<string, unknown>) => {
+        try {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`))
+        } catch {
+          // Client went away; keep working so refunds/history still happen.
+        }
+      }
+      let refunded = false
+      const refund = async () => {
+        if (refunded) return false
+        refunded = true
+        try {
+          return await refundTextTokens(userId, cost)
+        } catch {
+          return false
+        }
+      }
 
       try {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ progress: 0 })}\n\n`));
-
-        let result: any = null;
-        let usedFallback = false;
-
-        if (ai.isConfigured()) {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ progress: 30 })}\n\n`));
-
-          try {
-            const aiContent = await ai.generate({
-              system: ENHANCED_SYSTEM_PROMPT,
-              prompt: `Analyze this text for plagiarism:\n\n${inputText}`,
-              temperature: 0.1,
-              json: true,
-            });
-
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ progress: 80 })}\n\n`));
-
-            if (aiContent) {
-              result = extractJSON(aiContent);
-            }
-          } catch (aiErr) {
-            console.error('AI plagiarism error, falling back:', aiErr);
-            // Fall through to algorithmic fallback below.
+        send({ progress: 2, message: "Reading your text" })
+        let result: WebCheckResult
+        let tokensUsed = cost
+        let balance = newBalance as number
+        try {
+          result = await webPlagiarismCheck(text, opts, (progress, message) => send({ progress, message }))
+        } catch (error) {
+          if (!(error instanceof WebSearchUnavailable)) throw error
+          console.error("plagiarism web search unavailable:", error.message)
+          send({ progress: 40, message: "Web search unavailable, running an AI estimate" })
+          result = await aiEstimateCheck(text, opts)
+          // A degraded check shouldn't cost the full price: refund it.
+          if (await refund()) {
+            tokensUsed = 0
+            balance += cost
+            result.note = `${result.note} No tokens were charged.`
           }
         }
 
-        if (!result) {
-          // AI failed at runtime — fall back to the local heuristic, and try
-          // not to charge for a degraded analysis. Only claim the refund in
-          // the note if the refund RPC actually succeeded.
-          usedFallback = true;
-          const refundOk = await safeRefund();
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ progress: 70 })}\n\n`));
-          const basicDetection = detectPotentialPlagiarism(inputText);
-          result = {
-            plagiarismPercentage: Math.round(basicDetection.score),
-            matches: basicDetection.matches.map((match) => ({
-              text: match.text,
-              similarity: Math.round(match.similarity),
-            })),
-            method: 'algorithmic',
-            note: refundOk
-              ? 'AI analysis was unavailable, so a basic pattern check ran instead. No tokens were charged.'
-              : 'AI analysis was unavailable, so a basic pattern check ran instead.',
-          };
-        }
+        send({ progress: 100, message: "Done", result, remainingTokens: balance, tokensUsed })
 
-        if (!result || typeof result.plagiarismPercentage !== 'number') {
-          result = { plagiarismPercentage: 0, matches: [] };
-        }
-
-        result.plagiarismPercentage = Math.max(0, Math.min(100, result.plagiarismPercentage));
-
-        if (!Array.isArray(result.matches)) {
-          result.matches = [];
-        }
-
-        result.matches = result.matches
-          .map((match: any) => {
-            const rawStart = typeof match.startIndex === 'number' ? match.startIndex : null;
-            const rawEnd = typeof match.endIndex === 'number' ? match.endIndex : null;
-            // Clamp model-supplied offsets to the input so the client-side
-            // highlighter can't slice out of range.
-            const startIndex = rawStart === null ? null : Math.max(0, Math.min(inputText.length, Math.floor(rawStart)));
-            const endIndex = rawEnd === null ? null : Math.max(0, Math.min(inputText.length, Math.floor(rawEnd)));
-            return {
-              text: match.text || 'Unknown match',
-              startIndex,
-              endIndex,
-              similarity: Math.max(0, Math.min(100, match.similarity || 0)),
-              reason: match.reason || 'Potential plagiarism detected',
-            };
-          })
-          .filter((match: any) => {
-            // Keep matches that have valid non-zero-length spans, OR that are
-            // fallback messages without indices.
-            if (match.startIndex === null && match.endIndex === null) return true;
-            if (match.startIndex === null || match.endIndex === null) return false;
-            return match.endIndex > match.startIndex;
-          });
-
-        // Only report the refunded balance when the refund actually landed.
-        const tokensCharged = usedFallback && refundSucceeded ? 0 : cost;
-        const finalBalance = usedFallback && refundSucceeded ? newBalance + cost : newBalance;
-
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ progress: 100 })}\n\n`));
-        controller.enqueue(
-          encoder.encode(
-            `data: ${JSON.stringify({
-              progress: 100,
-              result,
-              remainingTokens: finalBalance,
-              tokensUsed: tokensCharged,
-            })}\n\n`
-          )
-        );
-
-        // Best-effort history write. recordToolUse swallows its own errors
-        // (so it cannot trigger the catch/refund path after the result has
-        // been delivered), and awaiting keeps the insert alive on serverless
-        // hosts that freeze the function once the stream closes.
         await recordToolUse({
           userId,
-          tool: 'plagiarism',
-          input: inputText,
-          output: `${Math.round(result.plagiarismPercentage)}% plagiarism — ${result.matches.length} match${result.matches.length === 1 ? '' : 'es'}`,
+          tool: "plagiarism",
+          input: text,
+          output: `${result.plagiarismPercentage}% similarity · ${result.matches.length} match${result.matches.length === 1 ? "" : "es"} · ${result.sources.length} source${result.sources.length === 1 ? "" : "s"}`,
           metadata: {
             plagiarismPercentage: result.plagiarismPercentage,
             matchCount: result.matches.length,
-            method: usedFallback ? 'algorithmic' : 'ai',
+            sources: result.sources.slice(0, 10).map((s) => ({ url: s.url, title: s.title, percent: s.percent })),
+            method: result.method,
+            options: opts,
           },
-          tokensUsed: tokensCharged,
-        });
+          tokensUsed,
+        })
       } catch (error) {
-        console.error('Error in plagiarism detection:', error);
-        await safeRefund();
-        controller.enqueue(
-          encoder.encode(
-            `data: ${JSON.stringify({
-              progress: 100,
-              error: 'Analysis failed. Tokens have been refunded.',
-            })}\n\n`
-          )
-        );
+        console.error("plagiarism check failed:", error)
+        const ok = await refund()
+        send({
+          progress: 100,
+          error: ok
+            ? "The check couldn't be completed. Your tokens were refunded; please try again."
+            : "The check couldn't be completed. Please try again.",
+        })
       } finally {
-        controller.close();
+        try {
+          controller.close()
+        } catch {
+          // already closed
+        }
       }
     },
-  });
+  })
 
   return new Response(stream, {
     headers: {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache, no-transform',
-      Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no',
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
     },
-  });
+  })
 }

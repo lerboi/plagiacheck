@@ -170,6 +170,11 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
   const [speechSupported, setSpeechSupported] = useState(false)
   const [recording, setRecording] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // An image is sent with the turn it was attached to, but PlagiaAI often
+  // asks first ("extract the text?") or pauses for the image-token
+  // confirmation. Keep it for the next two turns so the follow-up "yes" or
+  // the Confirm button still has the image; dropped once OCR has run.
+  const carriedImageRef = useRef<{ image: AttachedImage; turnsLeft: number } | null>(null)
   const recognitionRef = useRef<unknown>(null)
 
   // FE-04: "Don't ask again" preference for the cost-confirm gate.
@@ -651,8 +656,13 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
         currentAssistantText = ""
       }
 
-      // Capture the attached image so we send it once, then clear from state.
-      const sentImage = attachedImage
+      // Send the freshly attached image, or one carried over from a recent
+      // turn that has not been used for OCR yet.
+      const carried = carriedImageRef.current
+      const sentImage = attachedImage || (carried && carried.turnsLeft > 0 ? carried.image : null)
+      let imageConsumed = false
+      const toolNameById = new Map<string, string>()
+      if (opts?.directDispatch) toolNameById.set(opts.directDispatch.callId, opts.directDispatch.toolName)
       // UX-09: per-turn AbortController so a Stop press cancels the stream.
       const abortController = new AbortController()
       abortRef.current = abortController
@@ -736,6 +746,7 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
                 )
               }
             } else if (event.type === "tool_call") {
+              if (typeof event.id === "string" && typeof event.name === "string") toolNameById.set(event.id, event.name)
               flushAssistant()
               setPendingAssistantId(null)
               // FE-04: morph a pending_confirm card into running when the
@@ -784,6 +795,7 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
                   : prev,
               )
             } else if (event.type === "tool_result") {
+              if (event.ok && toolNameById.get(event.id) === "image_to_text") imageConsumed = true
               // FE-23 — infer the cost currency from whichever remaining-
               // tokens field came back. text and image are mutually
               // exclusive per the dispatcher contract.
@@ -829,8 +841,19 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
 
         flushAssistant()
 
-        // Clear the attached image now that it's been consumed by the round.
+        // Clear the attached image now that it's been sent, but carry it into
+        // the next turns until OCR has actually run on it.
         setAttachedImage(null)
+        if (!sentImage || imageConsumed) {
+          carriedImageRef.current = null
+        } else if (attachedImage) {
+          carriedImageRef.current = { image: attachedImage, turnsLeft: 2 }
+        } else if (carriedImageRef.current) {
+          carriedImageRef.current = {
+            ...carriedImageRef.current,
+            turnsLeft: carriedImageRef.current.turnsLeft - 1,
+          }
+        }
 
         // Auto-save after a successful turn. Read latest state via the setter
         // callback (React state updates here are still batched).
@@ -954,6 +977,7 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
   )
 
   const handleClearConversation = () => {
+    carriedImageRef.current = null
     setItems([])
     setExpandedTools({})
     setLastFailedInput(null)
@@ -1092,6 +1116,7 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
   }
 
   const handleNewChat = () => {
+    carriedImageRef.current = null
     setItems([])
     setExpandedTools({})
     setLastFailedInput(null)
@@ -1108,6 +1133,7 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
   const handleSelectConversation = async (id: string) => {
     if (streaming) return
     if (id === conversationId) return
+    carriedImageRef.current = null
     const c = await loadConversation(id)
     if (!c) {
       toast({
@@ -2109,7 +2135,7 @@ function renderToolResult(
     case "generate_chart":
     case "generate_thumbnail":
       return typeof data.svg === "string"
-        ? `SVG output (${data.svg.length} chars). View in the standalone tool to render.`
+        ? `${typeof data.title === "string" && data.title ? data.title : "Your image"} is shown above.`
         : null
     case "image_to_text":
       return data.extractedText || null

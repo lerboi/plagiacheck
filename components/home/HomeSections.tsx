@@ -17,7 +17,7 @@ const STEPS = [
   },
   {
     title: "PlagiaAI runs the right tools",
-    desc: "It picks from all fifteen and chains them when a job needs more than one.",
+    desc: "It picks the right tool and chains several when a job needs more than one.",
   },
   {
     title: "Review and copy",

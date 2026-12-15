@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { motion } from "framer-motion"
 import { ArrowRight, ChevronRight } from "lucide-react"
-import { TOOL_CATEGORIES } from "@/lib/tools-catalog"
+import { TOOL_CATEGORIES, TOOL_COUNT } from "@/lib/tools-catalog"
 import { SectionHeading } from "@/components/marketing/primitives"
 import { cn } from "@/lib/utils"
 
@@ -14,7 +14,7 @@ export function OneChatAllTools() {
         <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-end">
           <SectionHeading
             align="left"
-            eyebrow="Fifteen tools"
+            eyebrow={`${TOOL_COUNT} tools`}
             title={
               <>
                 One chat. <span className="font-accent text-[1.08em]">Every tool.</span>

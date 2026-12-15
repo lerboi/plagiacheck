@@ -1,450 +1,395 @@
 "use client"
-import { useState, useEffect } from "react"
-import { Nav } from "@/components/nav"
-import { ToolPageHeader } from "@/components/tool-page-header"
-import { ResultReveal } from "@/components/plagia-ai/ResultReveal"
-import { Button } from "@/components/ui/button"
-import { Textarea } from "@/components/ui/textarea"
-import { Card } from "@/components/ui/card"
-import { Upload, Loader2, Shield, Copy, File, Check } from "lucide-react"
-import { PlagiarismResults } from "@/components/plagiarism-results"
-import { useTokenStore, getAuthHeader } from "@/lib/store"
-import { useRouter } from "next/navigation"
-import { createClientComponentClient } from "@supabase/auth-helpers-nextjs"
-import type { User } from "@supabase/auth-helpers-nextjs"
+
+import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { ToolSignInPrompt } from "@/components/tool-signin-prompt"
+import { useRouter } from "next/navigation"
+import { createClientComponentClient, type User } from "@supabase/auth-helpers-nextjs"
+import { AnimatePresence, motion } from "framer-motion"
+import { Globe, Loader2, Shield, X } from "lucide-react"
+
 import { FAQ } from "@/components/FAQ"
-import { motion } from "framer-motion"
+import { Nav } from "@/components/nav"
+import { PlagiarismReport, type PlagiarismReportData } from "@/components/plagiarism/PlagiarismReport"
+import { ImportTextButton } from "@/components/tool-kit/ImportTextButton"
+import { Segmented } from "@/components/tool-kit/Segmented"
+import { HowItWorks, RelatedTools } from "@/components/tool-kit/ToolExtras"
+import { ToolPageHeader } from "@/components/tool-page-header"
+import { ToolSignInPrompt } from "@/components/tool-signin-prompt"
+import { Button } from "@/components/ui/button"
+import { Progress } from "@/components/ui/progress"
+import { Textarea } from "@/components/ui/textarea"
+import { useHandoff } from "@/hooks/use-handoff"
 import { useToast } from "@/hooks/use-toast"
+import { getAuthHeader, useTokenStore } from "@/lib/store"
+import { cn } from "@/lib/utils"
 
-interface PlagiarismMatch {
-  text: string
-  similarity: number
-  startIndex?: number
-  endIndex?: number
-  reason?: string
-}
+type Depth = "quick" | "standard" | "deep"
 
-interface PlagiarismMatchResult {
-  plagiarismPercentage: number
-  matches: PlagiarismMatch[]
-  /** Snapshot of the text that was analyzed, so later edits to the
-   *  textarea can't desync the highlight offsets. */
-  analyzedText: string
-}
+const MAX_CHARS = 50_000
+const MIN_WORDS = 15
 
-type PlagiarismResult = PlagiarismMatchResult | null
+const FAQ_ITEMS = [
+  {
+    question: "How does the checker find matches?",
+    answer:
+      "It picks distinctive passages from your text and searches the web for them. The pages those searches return are then downloaded and every sentence of your text is compared against them word by word, so matches come with the real page they were found on.",
+  },
+  {
+    question: "What do Identical, Partly identical and Paraphrased mean?",
+    answer:
+      "Identical means at least 80% of a sentence's word sequences appear in the source. Partly identical means a large share does. Paraphrased means search found the same ideas in closely reworded form on that page; those count at half weight in the score.",
+  },
+  {
+    question: "What are Quick, Standard and Deep?",
+    answer:
+      "They set how many passages are searched (4, 8 or 14) and how many pages are compared. Deep is slower but catches more on long essays. All three cost the same tokens.",
+  },
+  {
+    question: "Why aren't quotes and my reference list counted?",
+    answer:
+      "Quoted, cited material isn't plagiarism, so by default text inside quotation marks and a reference list at the end (References, Works Cited, Bibliography) are left out of the score. Turn the options off to include them.",
+  },
+  {
+    question: "Can it see everything my teacher's checker can?",
+    answer:
+      "No checker sees everything. This one compares against the public web. It can't read paywalled journals, pages behind logins, or private databases of previously submitted student papers, which some institutional tools have.",
+  },
+  {
+    question: "Is my text stored or shared?",
+    answer:
+      "Your text is sent securely to run the check. A short preview is saved to your private history so you can find past results, and you can delete it any time. Your text is never published or shared.",
+  },
+  {
+    question: "How many tokens does a check use?",
+    answer:
+      "About one token per six characters of text, shown on the button before you run it. If the check fails, the tokens are refunded automatically.",
+  },
+]
 
 export default function PlagiarismCheckerContent() {
-  const [text, setText] = useState("")
-  const [needsSignIn, setNeedsSignIn] = useState(false)
-  const [isChecking, setIsChecking] = useState(false)
-  const [progress, setProgress] = useState(0)
-  const [targetProgress, setTargetProgress] = useState(0)
-  const [result, setResult] = useState<PlagiarismResult>(null)
-  const { remainingWords, syncWordBalance, fetchRemainingWords } = useTokenStore()
   const router = useRouter()
-  const supabase = createClientComponentClient()
-  const [user, setUser] = useState<User | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
   const { toast } = useToast()
+  const supabase = createClientComponentClient()
+  const { remainingWords, syncWordBalance, fetchRemainingWords } = useTokenStore()
+  const [user, setUser] = useState<User | null>(null)
+  const [text, setText] = useState("")
+  const [depth, setDepth] = useState<Depth>("standard")
+  const [excludeQuotes, setExcludeQuotes] = useState(true)
+  const [excludeReferences, setExcludeReferences] = useState(true)
+  const [needsSignIn, setNeedsSignIn] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const [target, setTarget] = useState(0)
+  const [stage, setStage] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [result, setResult] = useState<PlagiarismReportData | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  const resultRef = useRef<HTMLDivElement>(null)
+
+  useHandoff(useCallback((t: string) => setText(t), []))
 
   useEffect(() => {
-    const checkSession = async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession()
-      setUser(session?.user || null)
-      if (session?.user?.id) {
-        fetchRemainingWords(session.user.id)
-      }
-    }
-
-    checkSession()
-
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user || null)
-      if (session?.user?.id) {
-        fetchRemainingWords(session.user.id)
-      }
+    void supabase.auth.getSession().then(({ data: { session } }) => {
+      setUser(session?.user ?? null)
+      if (session?.user?.id) void fetchRemainingWords(session.user.id)
     })
-
-    return () => {
-      authListener.subscription.unsubscribe()
-    }
+    const { data } = supabase.auth.onAuthStateChange((_e, session) => {
+      setUser(session?.user ?? null)
+      if (session?.user?.id) void fetchRemainingWords(session.user.id)
+    })
+    return () => data.subscription.unsubscribe()
   }, [supabase.auth, fetchRemainingWords])
 
+  // Ease the bar toward the last progress the server reported.
   useEffect(() => {
-    if (!isChecking) return
-    const interval = setInterval(() => {
-      setProgress((prev) => {
-        if (prev < targetProgress) return Math.min(targetProgress, prev + 2)
-        const ceiling =
-          targetProgress < 30 ? 28 :
-          targetProgress < 80 ? 78 :
-          targetProgress < 100 ? 95 : 100
-        if (prev < ceiling) return Math.min(ceiling, prev + 0.4)
-        return prev
-      })
-    }, 120)
-    return () => clearInterval(interval)
-  }, [isChecking, targetProgress])
+    if (!checking) return
+    const id = setInterval(() => {
+      setProgress((p) => (p < target ? Math.min(target, p + Math.max(0.6, (target - p) * 0.15)) : p < target + 6 && p < 97 ? p + 0.08 : p))
+    }, 100)
+    return () => clearInterval(id)
+  }, [checking, target])
 
-  const calculateRequiredTokens = (text: string) => {
-    return Math.ceil(text.length / 6)
-  }
+  useEffect(() => () => abortRef.current?.abort(), [])
 
-  const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0
+  const cost = Math.ceil(text.length / 6)
+  const tooLong = text.length > MAX_CHARS
+  const tooShort = words > 0 && words < MIN_WORDS
+  const lacksTokens = !!user && text.trim().length > 0 && cost > remainingWords
 
-  const handlePlagiarismCheck = async () => {
+  const run = async () => {
     if (!user) {
       setNeedsSignIn(true)
       return
     }
-    setNeedsSignIn(false)
-
-    if (!text.trim()) return
-
-    const requiredTokens = calculateRequiredTokens(text)
-    if (requiredTokens > remainingWords) {
+    if (!text.trim() || tooLong || tooShort || checking) return
+    if (lacksTokens) {
       router.push("/pricing")
       return
     }
-
-    setIsChecking(true)
+    setNeedsSignIn(false)
+    setChecking(true)
     setProgress(0)
-    setTargetProgress(0)
-    setResult(null)
+    setTarget(3)
+    setStage("Starting")
     setError(null)
-
-    // Snapshot the submitted text so edits made after the check don't
-    // desync the highlight offsets in the results view.
-    const submittedText = text
+    setResult(null)
+    const submitted = text
+    const controller = new AbortController()
+    abortRef.current = controller
 
     try {
-      const authHeader = await getAuthHeader()
-      const response = await fetch("/api/check-plagiarism", {
+      const res = await fetch("/api/check-plagiarism", {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeader },
-        body: JSON.stringify({ text: submittedText }),
+        headers: { "Content-Type": "application/json", ...(await getAuthHeader()) },
+        body: JSON.stringify({ text: submitted, options: { depth, excludeQuotes, excludeReferences } }),
+        signal: controller.signal,
       })
-
-      if (response.status === 401) {
+      if (res.status === 401) {
         router.push("/signin?next=/plagiarism-checker")
         return
       }
-
-      if (response.status === 402) {
+      if (res.status === 402) {
         await syncWordBalance()
-        router.push("/pricing")
+        setError("You don't have enough tokens for this check.")
         return
       }
-
-      if (!response.ok) {
-        let message = "Failed to check plagiarism"
-        try {
-          const errorData = await response.json()
-          if (typeof errorData?.error === "string" && errorData.error) {
-            message = errorData.error
-          }
-        } catch {
-          // Non-JSON error body; keep the generic message.
-        }
-        throw new Error(message)
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => null)
+        throw new Error(typeof data?.error === "string" ? data.error : "The check couldn't start. Please try again.")
       }
 
-      const reader = response.body?.getReader()
-      if (!reader) {
-        throw new Error("No response stream available")
-      }
-
+      const reader = res.body.getReader()
       const decoder = new TextDecoder()
-      let resultReceived = false
       let buffer = ""
-
+      let got = false
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
-
         buffer += decoder.decode(value, { stream: true })
-
-        const newlineIndex = buffer.lastIndexOf("\n")
-        if (newlineIndex === -1) continue
-        const completeChunk = buffer.slice(0, newlineIndex)
-        buffer = buffer.slice(newlineIndex + 1)
-
-        const lines = completeChunk.split("\n").filter((line) => line.startsWith("data: "))
-
-        for (const line of lines) {
+        let sep: number
+        while ((sep = buffer.indexOf("\n\n")) !== -1) {
+          const raw = buffer.slice(0, sep)
+          buffer = buffer.slice(sep + 2)
+          const line = raw.split("\n").find((l) => l.startsWith("data:"))
+          if (!line) continue
+          let data: Record<string, unknown>
           try {
-            const data = JSON.parse(line.slice(6))
-
-            if (typeof data.progress === "number") {
-              setTargetProgress(data.progress)
-              if (data.progress >= 100) {
-                setProgress(100)
-              }
-            }
-
-            if (data.error) {
-              setError(data.error)
-              toast({
-                title: "Error",
-                description: data.error,
-                variant: "destructive",
-              })
-            }
-
-            if (data.result && !resultReceived) {
-              resultReceived = true
-              setResult({
-                plagiarismPercentage: data.result.plagiarismPercentage,
-                matches: data.result.matches || [],
-                analyzedText: submittedText,
-              })
-              await syncWordBalance(data.remainingTokens)
-              toast({
-                title: "Check Complete",
-                description: `Plagiarism score: ${data.result.plagiarismPercentage}%`,
-                variant: "success",
-              })
-            }
+            data = JSON.parse(line.slice(5).trim())
           } catch {
-            // Skip malformed SSE lines
+            continue
+          }
+          if (typeof data.progress === "number") setTarget(data.progress)
+          if (typeof data.message === "string") setStage(data.message)
+          if (typeof data.error === "string") throw new Error(data.error)
+          if (data.result && !got) {
+            got = true
+            const r = data.result as Omit<PlagiarismReportData, "analyzedText" | "checkedAt">
+            setProgress(100)
+            setResult({ ...r, analyzedText: submitted, checkedAt: Date.now() })
+            await syncWordBalance(typeof data.remainingTokens === "number" ? data.remainingTokens : undefined)
+            requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))
           }
         }
       }
+      if (!got) throw new Error("The check ended without a result. Please try again.")
     } catch (err) {
-      console.error("Plagiarism check error:", err)
-      const errorMessage = err instanceof Error && err.message
-        ? err.message
-        : "Failed to check plagiarism. Please try again."
-      setError(errorMessage)
-      toast({
-        title: "Error",
-        description: errorMessage,
-        variant: "destructive",
-      })
+      if ((err as Error)?.name === "AbortError") return
+      const message = err instanceof Error ? err.message : "The check failed. Please try again."
+      setError(message)
+      toast({ title: "Check failed", description: message, variant: "destructive" })
+      void syncWordBalance()
     } finally {
-      // Always stop the loading state so the button and the progress
-      // interval don't keep running after early returns or failures.
-      setIsChecking(false)
+      setChecking(false)
+      abortRef.current = null
     }
   }
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-
-    const ext = file.name.toLowerCase().split(".").pop() || ""
-    const isPlainText = file.type.startsWith("text/") || ext === "txt" || ext === "md"
-
-    if (!isPlainText) {
-      toast({
-        title: "Unsupported file format",
-        description: `Only plain text (.txt, .md) is currently supported. For ${ext.toUpperCase()} files, copy and paste the text directly.`,
-        variant: "destructive",
-      })
-      event.target.value = ""
-      return
-    }
-
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      const content = e.target?.result as string
-      setText(content)
-    }
-    reader.onerror = () => {
-      toast({
-        title: "Failed to read file",
-        description: "Please try again or paste the text directly.",
-        variant: "destructive",
-      })
-    }
-    reader.readAsText(file)
-    event.target.value = ""
-  }
-
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(text)
-    setCopied(true)
-    toast({ title: "Copied!", description: "Text copied to clipboard", variant: "success" })
-    setTimeout(() => setCopied(false), 2000)
-  }
+  const disabledReason = !text.trim()
+    ? null
+    : tooLong
+      ? `Too long: ${text.length.toLocaleString()} of ${MAX_CHARS.toLocaleString()} characters.`
+      : tooShort
+        ? `Add at least ${MIN_WORDS} words.`
+        : null
 
   return (
     <div className="min-h-screen bg-background">
       <Nav />
-
       <ToolPageHeader
         icon={Shield}
         title="Plagiarism Checker"
-        description="Detect copied or reused text with sentence-level highlighting. Paste your text or upload a .txt/.md file."
-        category="Originality Detection"
+        description="Searches the web for your passages, compares every sentence with the pages it finds, and shows exactly where matching wording comes from."
+        category="Writing Tools"
         iconColor="text-blue-500"
         iconBg="bg-blue-500/10 border-blue-500/20"
         categoryColor="text-blue-600 dark:text-blue-400"
       />
 
-      <section className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-10">
-        <div className="grid xl:grid-cols-2 gap-4 items-start">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-        >
-          <Card className="shadow-xl border border-gray-200/80 dark:border-gray-800 overflow-hidden">
-            <div className="flex items-center justify-between px-6 md:px-8 pt-6 md:pt-8 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center">
-                  <Shield className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                </div>
-                <div>
-                  <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Check Your Text</h2>
-                  <p className="text-sm text-muted-foreground">Paste text or upload a file to scan</p>
-                </div>
-              </div>
-              <div className="hidden sm:flex items-center gap-2 text-sm text-muted-foreground">
-                <span className="font-medium">{wordCount.toLocaleString()}</span> words
-                <span className="text-gray-300 dark:text-gray-600 mx-1">|</span>
-                <span className="font-medium">{text.length.toLocaleString()}</span> chars
-              </div>
-            </div>
-
-            <div className="px-6 md:px-8 pb-6 md:pb-8 space-y-5">
-              <div className="relative group">
-                <Textarea
-                  aria-label="Text to check for plagiarism"
-                  placeholder="Paste your text here to check for plagiarism. You can also upload a .txt or .md file using the button below..."
-                  className="min-h-[220px] md:min-h-[280px] resize-none border-2 border-gray-200 dark:border-gray-700 focus:border-blue-500 dark:focus:border-blue-400 text-base leading-relaxed rounded-xl transition-colors duration-200 pr-12"
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                />
-
-                <div className="absolute top-3 right-3 flex flex-col gap-1.5">
-                  {text && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={handleCopy}
-                      className="h-8 w-8 p-0 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800"
-                      title="Copy text"
-                    >
-                      {copied ? <Check className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4 text-gray-400" />}
-                    </Button>
-                  )}
-                  <label
-                    className="h-8 w-8 flex items-center justify-center rounded-lg cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 focus-within:ring-2 focus-within:ring-blue-500 transition-colors"
-                    title="Upload file"
-                  >
-                    <span className="sr-only">Upload a .txt or .md file</span>
-                    <Upload className="h-4 w-4 text-gray-400" />
-                    <input
-                      type="file"
-                      accept=".txt,.md,text/plain"
-                      onChange={handleFileUpload}
-                      className="sr-only"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              {error && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl"
-                >
-                  <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>
-                </motion.div>
-              )}
-
-              {!!user && text.trim() && calculateRequiredTokens(text) > remainingWords && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl"
-                >
-                  <p className="text-sm text-amber-700 dark:text-amber-300">
-                    Not enough tokens. You need {calculateRequiredTokens(text)} but have {remainingWords}.{" "}
-                    <Link href="/pricing" className="font-semibold underline">
-                      Upgrade your plan
-                    </Link>
-                  </p>
-                </motion.div>
-              )}
-
-              {text.length > 50000 && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl"
-                >
-                  <p className="text-sm text-amber-700 dark:text-amber-300">
-                    Text is too long — the maximum is 50,000 characters (currently {text.length.toLocaleString()}).
-                  </p>
-                </motion.div>
-              )}
-
-              {needsSignIn && !user && (
-                <ToolSignInPrompt href="/signin?next=/plagiarism-checker" />
-              )}
-
-              <div className="flex flex-col sm:flex-row gap-3">
-                <Button
-                  className="flex-1 h-12 bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-lg shadow-blue-600/20 hover:shadow-xl transition-all duration-200 rounded-xl text-base"
-                  onClick={handlePlagiarismCheck}
-                  disabled={isChecking || !text.trim() || text.length > 50000 || (!!user && calculateRequiredTokens(text) > remainingWords)}
-                >
-                  {isChecking ? (
-                    <div className="flex items-center gap-2">
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                      <span>Analyzing... {Math.round(progress)}%</span>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <Shield className="h-5 w-5" />
-                      <span>Check for Plagiarism</span>
-                      {text.trim() && (
-                        <span className="text-blue-200 text-sm ml-1">({calculateRequiredTokens(text)} tokens)</span>
-                      )}
-                    </div>
-                  )}
+      <section className="container mx-auto max-w-6xl space-y-6 px-4 py-6">
+        <div className="overflow-hidden rounded-2xl border border-border bg-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+            <div className="flex items-center gap-1">
+              <ImportTextButton onText={(t) => setText(t)} />
+              {text ? (
+                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setText("")} disabled={checking}>
+                  <X className="mr-1 h-3 w-3" />
+                  Clear
                 </Button>
-
-                <label className="sm:hidden w-full h-12 rounded-xl border-2 border-input bg-background hover:bg-accent hover:text-accent-foreground inline-flex items-center justify-center text-sm font-medium cursor-pointer focus-within:ring-2 focus-within:ring-blue-500 transition-colors">
-                  <File className="h-5 w-5 mr-2" />
-                  Upload File
-                  <input
-                    type="file"
-                    accept=".txt,.md,text/plain"
-                    onChange={handleFileUpload}
-                    className="sr-only"
-                  />
-                </label>
+              ) : null}
+            </div>
+            <span className={cn("text-xs tabular-nums text-muted-foreground", tooLong && "text-destructive")}>
+              {words.toLocaleString()} words · {text.length.toLocaleString()} / {MAX_CHARS.toLocaleString()} chars
+            </span>
+          </div>
+          <Textarea
+            aria-label="Text to check for plagiarism"
+            placeholder="Paste your essay, report or assignment here, or import a .docx, .pdf or .txt file."
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                e.preventDefault()
+                void run()
+              }
+            }}
+            className="min-h-[260px] resize-y rounded-none border-0 px-4 py-4 text-[15px] leading-relaxed shadow-none focus-visible:ring-0 md:min-h-[320px]"
+          />
+          <div className="flex flex-col gap-4 border-t border-border px-4 py-4 lg:flex-row lg:items-end lg:justify-between">
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+              <Segmented
+                label="Depth"
+                value={depth}
+                onChange={setDepth}
+                size="sm"
+                options={[
+                  { value: "quick", label: "Quick", hint: "Searches 4 passages" },
+                  { value: "standard", label: "Standard", hint: "Searches 8 passages" },
+                  { value: "deep", label: "Deep", hint: "Searches 14 passages" },
+                ]}
+              />
+              <div className="flex flex-wrap gap-x-5 gap-y-2 pb-1">
+                <CheckOption checked={excludeQuotes} onChange={setExcludeQuotes} label="Ignore quoted text" />
+                <CheckOption checked={excludeReferences} onChange={setExcludeReferences} label="Ignore reference list" />
               </div>
             </div>
-          </Card>
-        </motion.div>
-
-        {/* RIGHT — results panel */}
-        <div>
-          {!isChecking && !result && (
-            <div className="min-h-[280px] rounded-xl border border-border bg-muted/30 flex flex-col items-center justify-center gap-2">
-              <Shield className="h-6 w-6 text-blue-500/40" />
-              <p className="text-xs text-muted-foreground/40">Results appear here</p>
+            <div className="flex flex-col items-stretch gap-1.5 sm:flex-row sm:items-center lg:flex-col lg:items-end">
+              <Button
+                className="h-11 min-w-[220px]"
+                onClick={() => void run()}
+                disabled={checking || !text.trim() || !!disabledReason}
+              >
+                {checking ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Checking… {Math.round(progress)}%
+                  </>
+                ) : (
+                  <>
+                    <Globe className="mr-2 h-4 w-4" />
+                    Check for plagiarism
+                    {text.trim() && !disabledReason ? <span className="ml-1.5 opacity-60">· {cost.toLocaleString()} tokens</span> : null}
+                  </>
+                )}
+              </Button>
+              <span className="text-center text-[11px] text-muted-foreground lg:text-right">
+                {disabledReason ?? (user ? `${remainingWords.toLocaleString()} tokens available · Ctrl+Enter to run` : "Sign in to run a check")}
+              </span>
             </div>
-          )}
-          <ResultReveal show={isChecking || !!result}>
-            <PlagiarismResults isChecking={isChecking} progress={progress} result={result} originalText={result?.analyzedText} />
-          </ResultReveal>
+          </div>
         </div>
+
+        {needsSignIn && !user ? <ToolSignInPrompt href="/signin?next=/plagiarism-checker" /> : null}
+
+        {lacksTokens ? (
+          <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
+            This check needs {cost.toLocaleString()} tokens and you have {remainingWords.toLocaleString()}.{" "}
+            <Link href="/pricing" className="font-medium underline underline-offset-4">
+              Get more tokens
+            </Link>
+          </p>
+        ) : null}
+
+        {error ? (
+          <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
+
+        <AnimatePresence>
+          {checking ? (
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="space-y-3 rounded-2xl border border-border bg-card p-5"
+              aria-live="polite"
+            >
+              <div className="flex items-center justify-between text-sm">
+                <span className="flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                  {stage || "Working"}
+                </span>
+                <span className="font-mono text-xs tabular-nums text-muted-foreground">{Math.round(progress)}%</span>
+              </div>
+              <Progress value={progress} className="h-1.5" />
+              <ol className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
+                {[
+                  { label: "Search the web", at: 8 },
+                  { label: "Read matching pages", at: 55 },
+                  { label: "Compare every sentence", at: 92 },
+                ].map((s, i, all) => {
+                  const done = progress >= (all[i + 1]?.at ?? 100)
+                  const current = !done && progress >= s.at
+                  return (
+                    <li key={s.label} className={cn("flex items-center gap-2", (done || current) && "text-foreground")}>
+                      <span
+                        className={cn(
+                          "inline-flex h-4 w-4 items-center justify-center rounded-full border text-[9px]",
+                          done ? "border-transparent bg-foreground text-background" : current ? "border-foreground" : "border-border",
+                        )}
+                      >
+                        {i + 1}
+                      </span>
+                      {s.label}
+                    </li>
+                  )
+                })}
+              </ol>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
+        <div ref={resultRef} className="scroll-mt-20">
+          {result ? <PlagiarismReport data={result} /> : null}
         </div>
+
+        <HowItWorks
+          className="mt-10"
+          steps={[
+            { title: "Paste or import", body: "Add your text or import a Word, PDF or text file. Quotes and your reference list are skipped by default." },
+            { title: "Search and compare", body: "Distinctive passages are searched on the web, and every sentence is compared with the pages found." },
+            { title: "Review and fix", body: "See each match with its source, then rewrite it in your own words or cite the source." },
+          ]}
+        />
+        <RelatedTools className="pt-2" title="Finish your paper" slugs={["citation-generator", "paraphraser", "grammar-checker"]} />
       </section>
 
-      <FAQ />
+      <FAQ items={FAQ_ITEMS} />
     </div>
+  )
+}
+
+function CheckOption({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-4 w-4 rounded border-border accent-foreground"
+      />
+      {label}
+    </label>
   )
 }

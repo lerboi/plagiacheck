@@ -18,7 +18,7 @@ const PRIMER = [
   },
   {
     title: "Free tools",
-    body: "Word Counter and Text to Speech run entirely in your browser and never touch your balance.",
+    body: "The file converters, Citation Generator, GPA Calculator, Word Counter and Text to Speech never touch your balance.",
   },
   {
     title: "Refunds built in",

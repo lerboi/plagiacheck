@@ -24,6 +24,10 @@ import {
   PieChart,
   BarChart3,
   ImagePlus,
+  Layers,
+  ListChecks,
+  ListTree,
+  Lightbulb,
   type LucideIcon,
 } from "lucide-react"
 import { createClientComponentClient } from "@supabase/auth-helpers-nextjs"
@@ -67,6 +71,10 @@ const TOOL_META: Record<
   chart: { label: "Chart Generator", href: "/chart-generator", icon: PieChart, color: "text-teal-500", bg: "bg-teal-500/10" },
   infographic: { label: "Infographic Generator", href: "/infographic-generator", icon: BarChart3, color: "text-amber-500", bg: "bg-amber-500/10" },
   thumbnail: { label: "Thumbnail Generator", href: "/thumbnail-generator", icon: ImagePlus, color: "text-violet-500", bg: "bg-violet-500/10" },
+  flashcards: { label: "Flashcards", href: "/flashcards", icon: Layers, color: "text-lime-600", bg: "bg-lime-500/10" },
+  quiz: { label: "Quiz Generator", href: "/quiz-generator", icon: ListChecks, color: "text-yellow-600", bg: "bg-yellow-500/10" },
+  "essay-outline": { label: "Essay Outliner", href: "/essay-outliner", icon: ListTree, color: "text-fuchsia-500", bg: "bg-fuchsia-500/10" },
+  explain: { label: "Concept Explainer", href: "/concept-explainer", icon: Lightbulb, color: "text-amber-500", bg: "bg-amber-500/10" },
 }
 
 const PAGE_SIZE = 20

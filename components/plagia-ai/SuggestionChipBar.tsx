@@ -11,6 +11,7 @@ import {
   ArrowRight,
   type LucideIcon,
 } from "lucide-react"
+import { TOOL_COUNT } from "@/lib/tools-catalog"
 
 interface ChipDef {
   label: string
@@ -69,7 +70,7 @@ export function SuggestionChipBar({ onChipClick }: SuggestionChipBarProps) {
           href="/all-tools"
           className="group inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-[13px] font-medium text-foreground hover:bg-accent/60 transition-[background-color,transform] duration-150 motion-safe:hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
         >
-          <span>All 15 tools</span>
+          <span>All {TOOL_COUNT} tools</span>
           <ArrowRight className="h-3.5 w-3.5 transition-transform motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
         </Link>
       </motion.div>

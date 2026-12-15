@@ -37,22 +37,24 @@ export function Footer() {
   return (
     <footer className="border-t border-border/70 bg-background">
       <div className="mx-auto w-full max-w-7xl px-4 pb-10 pt-14 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-[1.4fr_repeat(5,minmax(0,1fr))]">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-[1.25fr_repeat(6,minmax(0,1fr))]">
           <div className="col-span-2 max-w-xs sm:col-span-3 lg:col-span-1">
             <Link href="/" className="inline-flex items-center gap-2.5" aria-label="Plagiacheck home">
               <LogoMark />
               <Wordmark />
             </Link>
             <p className="mt-4 text-[13.5px] leading-relaxed text-muted-foreground">
-              Writing, image and voice tools — and PlagiaAI, the chat that runs them for you.
+              Writing, study, file conversion, image and voice tools, plus PlagiaAI, the chat that runs them for you.
             </p>
           </div>
 
           {TOOL_CATEGORIES.map((c) => (
             <FooterColumn key={c.key} title={c.shortLabel} links={c.tools.map((t) => ({ label: t.name, href: t.href }))} />
           ))}
-          <FooterColumn title="Product" links={PRODUCT_LINKS} />
-          <FooterColumn title="Legal" links={LEGAL_LINKS} />
+          <div className="space-y-8">
+            <FooterColumn title="Product" links={PRODUCT_LINKS} />
+            <FooterColumn title="Legal" links={LEGAL_LINKS} />
+          </div>
         </div>
 
         <div className="mt-14 flex flex-col-reverse gap-3 border-t border-border/70 pt-6 text-[12.5px] text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
