@@ -107,7 +107,7 @@ Category-specific kits build on this: `components/writing/` (Pane, InputStats, R
 6. **Client.** Send `Authorization` from `getAuthHeader()` (`lib/store.ts`); on success call `syncWordBalance(remainingTokens)` or `syncImageBalance(remainingImageTokens)`; on 402 call it with `null` to refetch. Reuse an existing hook if one fits (`useWritingTool`, `useStudyRunner`, `postVisual` + `useImageAccount`).
 7. **Handoff.** If the tool takes text, call `useHandoff` and add it to `SEND_TARGETS`. Put `ResultActions` on text results.
 8. **PlagiaAI** (optional; 16 tools run in chat today). Set `runsInChat` (the chat empty state's tool count and the header's "Also runs in PlagiaAI" follow it), add the name to `PLAGIA_AI_TOOL_NAMES` in `lib/plagia-ai/types.ts`, an `AI_TOOLS` definition plus `summarizeArgs` and `toolDisplayName` cases in `lib/plagia-ai/tools.ts`, a case in `lib/plagia-ai/dispatcher.ts` that calls your route (clamp model-supplied args to the route's ranges), cost handling in `estimateToolCost` (`lib/plagia-ai/config.ts`), fallback follow-ups in `lib/plagia-ai/followups.ts`, and a section in the system prompt in `app/api/plagia-ai/route.ts`. A free tool is not added as a chat tool; add it to the prompt's list of Markdown links instead.
-9. **Copy.** Hard-coded counts in marketing copy and metadata are not derived from `TOOL_COUNT` (the home page title in `app/page.tsx` still says "12 more writing tools"); search for them.
+9. **Copy.** Some marketing copy and metadata name tools or counts by hand instead of using `TOOL_COUNT` (for example the home page title in `app/page.tsx`); search for them.
 
 ## Gotchas
 

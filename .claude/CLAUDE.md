@@ -12,7 +12,7 @@ If you ever find yourself searching the codebase to answer a question that has a
 
 ## What Plagiacheck is (one paragraph)
 
-A Next.js 15 (App Router) writing and study tools SaaS at `https://www.plagiacheck.online/`. It bundles **28 tools in 5 categories** (Writing 7, Study 6, Convert & PDF 7, Image & Visual 4, Voice & Audio 4), all listed once in `lib/tools-catalog.ts`. The home page `/` is **PlagiaAI**, a chat that runs tools for the user. Paid AI tools use a **two-currency token system** (text tokens + image tokens) topped up via Stripe; 11 tools are free, and the converters and calculators run entirely in the browser. Auth + DB are Supabase. AI is Google Gemini via `lib/ai` (provider-swappable). State is Zustand. UI is Tailwind + shadcn.
+A Next.js 15 (App Router) writing and study tools SaaS at `https://www.plagiacheck.online/`. It bundles **28 tools in 5 categories** (Writing 7, Study 6, Convert & PDF 7, Image & Visual 4, Voice & Audio 4), all listed once in `lib/tools-catalog.ts`. The home page `/` is **PlagiaAI**, a chat that runs 16 of the paid tools for the user (those flagged `runsInChat`). Paid AI tools use a **two-currency token system** (text tokens + image tokens) topped up via Stripe; 11 tools are free, and the converters and calculators run entirely in the browser. Auth + DB are Supabase. AI is Google Gemini via `lib/ai` (provider-swappable). State is Zustand. UI is Tailwind + shadcn.
 
 ## Two-minute mental model
 
