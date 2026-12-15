@@ -32,7 +32,8 @@ export async function openForCopy(bytes: Uint8Array | ArrayBuffer): Promise<Open
     const doc = await PDFDocument.load(bytes, { updateMetadata: false })
     return { ok: true, doc }
   } catch (error) {
-    if (error instanceof EncryptedPDFError || (error as Error)?.name === "EncryptedPDFError") {
+    // pdf-lib's error class doesn't survive its ES5 build, so check the message too.
+    if (error instanceof EncryptedPDFError || /encrypted/i.test(String((error as Error)?.message))) {
       return { ok: false, reason: "encrypted" }
     }
     return { ok: false, reason: "unreadable" }
@@ -82,12 +83,7 @@ export async function appendPictureOfPage(
 }
 
 /** Add one page holding an image, laid out by layoutImage. */
-export async function appendImagePage(
-  out: PDFDocument,
-  image: EmbeddableImage,
-  rotation: number,
-  opts: PageLayoutOptions,
-): Promise<void> {
+export async function appendImagePage(out: PDFDocument, image: EmbeddableImage, rotation: number, opts: PageLayoutOptions): Promise<void> {
   const img = await embed(out, image)
   const layout = layoutImage({ width: img.width, height: img.height }, rotation, opts)
   const page = out.addPage([layout.pageWidth, layout.pageHeight])

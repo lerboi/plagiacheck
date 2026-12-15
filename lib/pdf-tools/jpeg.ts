@@ -20,8 +20,7 @@ export function jpegOrientation(bytes: Uint8Array): number {
     const length = view.getUint16(offset + 2)
     if (length < 2) return 1
     if (marker === 0xe1 && offset + 10 <= bytes.length) {
-      const isExif =
-        bytes[offset + 4] === 0x45 && bytes[offset + 5] === 0x78 && bytes[offset + 6] === 0x69 && bytes[offset + 7] === 0x66
+      const isExif = bytes[offset + 4] === 0x45 && bytes[offset + 5] === 0x78 && bytes[offset + 6] === 0x69 && bytes[offset + 7] === 0x66
       if (isExif) return readTiffOrientation(view, offset + 10, Math.min(bytes.length, offset + 2 + length))
     }
     offset += 2 + length

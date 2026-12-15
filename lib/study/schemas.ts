@@ -33,6 +33,7 @@ import {
   type QuizQuestion,
   type QuizQuestionType,
 } from "./config"
+import { balanceWordBudgets } from "./outline"
 
 // ---------------------------------------------------------------------------
 // Request
@@ -400,27 +401,6 @@ export function outlineJsonSchema(): Record<string, unknown> {
     },
     required: ["title", "thesis", "sections", "conclusion", "researchQuestions"],
   }
-}
-
-/**
- * Scale word budgets so they add up exactly to the target, rounded to tens
- * (fives for short essays). Any rounding remainder goes to the largest section.
- */
-export function balanceWordBudgets(budgets: number[], target: number): number[] {
-  if (!budgets.length) return []
-  const step = target < 1000 ? 5 : 10
-  const clean = budgets.map((b) => (Number.isFinite(b) && b > 0 ? b : 0))
-  const fallback = target / budgets.length
-  const filled = clean.map((b) => b || fallback)
-  const total = filled.reduce((a, b) => a + b, 0)
-  const scaled = filled.map((b) => Math.max(step, Math.round(((b / total) * target) / step) * step))
-  const diff = target - scaled.reduce((a, b) => a + b, 0)
-  let largest = 0
-  scaled.forEach((b, i) => {
-    if (b > scaled[largest]) largest = i
-  })
-  scaled[largest] = Math.max(step, scaled[largest] + diff)
-  return scaled
 }
 
 export function outlineSchema(opts: OutlineOptions) {

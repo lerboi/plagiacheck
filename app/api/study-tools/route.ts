@@ -41,7 +41,13 @@ export const maxDuration = 60
 
 /** Leave headroom under maxDuration so a slow run is still refunded. */
 const AI_DEADLINE_MS = 52_000
-const MAX_OUTPUT_TOKENS = 8192
+/** Output ceilings per tool (reasoning tokens count against these too). */
+const MAX_OUTPUT_TOKENS: Record<StudyTool, number> = {
+  flashcards: 8192,
+  quiz: 12_288,
+  outline: 8192,
+  explain: 8192,
+}
 
 const HISTORY_TOOL: Record<StudyTool, ToolHistoryTool> = {
   flashcards: "flashcards",
@@ -68,7 +74,7 @@ function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 async function runTool(req: ParsedStudyRequest): Promise<ToolOutput> {
   const { text, topic } = req
-  const common = { maxOutputTokens: MAX_OUTPUT_TOKENS } as const
+  const common = { maxOutputTokens: MAX_OUTPUT_TOKENS[req.tool] }
 
   switch (req.tool) {
     case "flashcards": {

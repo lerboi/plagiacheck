@@ -131,7 +131,10 @@ export default function QuizGeneratorPage() {
     if (res.result.questions.length < count) {
       toast({
         title: `Made ${res.result.questions.length} questions`,
-        description: "Your notes supported fewer distinct questions than you asked for.",
+        description:
+          source === "notes"
+            ? "Your notes supported fewer distinct questions than you asked for."
+            : "Some questions didn't pass our checks and were left out.",
       })
     }
     requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))

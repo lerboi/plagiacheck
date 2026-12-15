@@ -71,8 +71,7 @@ const FRAME_ASPECT = 4 / 5
 const FAQ_ITEMS = [
   {
     question: "Are my images uploaded?",
-    answer:
-      "No. The PDF is put together inside your browser, so photos of documents, IDs or notes never leave your device.",
+    answer: "No. The PDF is put together inside your browser, so photos of documents, IDs or notes never leave your device.",
   },
   {
     question: "Which image types can I use?",
@@ -134,12 +133,13 @@ export default function ImageToPdfPage() {
   const decodeQueue = useRef(Promise.resolve())
   /** Items already sent through the decoder, so a broken preview can't loop. */
   const decoded = useRef(new Set<string>())
-  const cancelRef = useRef(false)
+  /** Bumped to cancel: a run stops as soon as its id is no longer current. */
+  const runRef = useRef(0)
 
   // Free object URLs and stop work when leaving the page.
   useEffect(
     () => () => {
-      cancelRef.current = true
+      runRef.current++
       for (const it of itemsRef.current) if (it.preview) URL.revokeObjectURL(it.preview)
     },
     [],
@@ -231,7 +231,7 @@ export default function ImageToPdfPage() {
   }
 
   const clearAll = () => {
-    cancelRef.current = true
+    runRef.current++
     for (const it of items) if (it.preview) URL.revokeObjectURL(it.preview)
     prepared.current.clear()
     setItems([])
@@ -264,7 +264,7 @@ export default function ImageToPdfPage() {
     const list = usable
     const layout = { ...opts }
     const mode = output
-    cancelRef.current = false
+    const runId = ++runRef.current
     setRunning(true)
     setResult(null)
     setProgress({ done: 0, total: list.length })
@@ -278,7 +278,7 @@ export default function ImageToPdfPage() {
       const files: { name: string; blob: Blob }[] = []
       let pages = 0
       for (let i = 0; i < list.length; i++) {
-        if (cancelRef.current) return
+        if (runId !== runRef.current) return
         const it = list[i]
         try {
           const target = single ?? (await newPdf(baseName(it.file.name)))
@@ -305,7 +305,7 @@ export default function ImageToPdfPage() {
         setProgress({ done: i + 1, total: list.length })
         await new Promise((r) => setTimeout(r, 0))
       }
-      if (cancelRef.current) return
+      if (runId !== runRef.current) return
       if (!pages) {
         toast({ title: "Couldn't create the PDF", description: "None of the images could be read.", variant: "destructive" })
         return
@@ -335,9 +335,14 @@ export default function ImageToPdfPage() {
       }
     } catch (error) {
       console.error(error)
-      toast({ title: "Couldn't create the PDF", description: "Something went wrong while building the file. Try again.", variant: "destructive" })
+      if (runId !== runRef.current) return
+      toast({
+        title: "Couldn't create the PDF",
+        description: "Something went wrong while building the file. Try again.",
+        variant: "destructive",
+      })
     } finally {
-      setRunning(false)
+      if (runId === runRef.current) setRunning(false)
     }
   }
 
@@ -373,7 +378,8 @@ export default function ImageToPdfPage() {
             <div className="min-w-0 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm text-muted-foreground">
-                  <span className="font-medium text-foreground">{items.length}</span> image{items.length === 1 ? "" : "s"} · {formatBytes(totalInput)}
+                  <span className="font-medium text-foreground">{items.length}</span> image{items.length === 1 ? "" : "s"} ·{" "}
+                  {formatBytes(totalInput)}
                 </p>
                 <div className="flex items-center gap-1">
                   <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={sortByName} disabled={running || items.length < 2}>
@@ -393,68 +399,88 @@ export default function ImageToPdfPage() {
                   done={progress.done}
                   total={progress.total}
                   onCancel={() => {
-                    cancelRef.current = true
+                    runRef.current++
+                    setRunning(false)
                   }}
                 />
               ) : null}
 
-              <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4" aria-label="Pages in order" {...reorder.containerProps}>
-                {items.map((it, i) => (
-                  <li
-                    key={it.id}
-                    {...reorder.itemProps(it.id)}
-                    className={cn(
-                      "group relative rounded-xl border border-border bg-card/40 p-2 transition-[opacity,border-color]",
-                      !running && "cursor-grab active:cursor-grabbing",
-                      "data-[dragging]:border-foreground/40 data-[dragging]:opacity-50",
-                    )}
-                  >
-                    <div className="relative overflow-hidden rounded-lg bg-muted/50" style={{ aspectRatio: FRAME_ASPECT }}>
-                      {it.status === "error" ? (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 p-3 text-center">
-                          <AlertCircle className="h-4 w-4 text-destructive" />
-                          <p className="text-[11px] leading-snug text-muted-foreground">{it.error}</p>
-                        </div>
-                      ) : (
-                        <PagePreview
-                          item={it}
-                          opts={opts}
-                          onSize={(size) => patch(it.id, { size })}
-                          onBroken={() => decodePreview(it.id, it.file)}
-                        />
+              {/* On small screens the grid scrolls in place so the settings below stay close. */}
+              <div className="max-h-[65vh] overflow-y-auto p-0.5 lg:max-h-none lg:overflow-visible lg:p-0">
+                <ul
+                  className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4"
+                  aria-label="Pages in order"
+                  {...reorder.containerProps}
+                >
+                  {items.map((it, i) => (
+                    <li
+                      key={it.id}
+                      {...reorder.itemProps(it.id)}
+                      className={cn(
+                        "group relative rounded-xl border border-border bg-card/40 p-2 transition-[opacity,border-color]",
+                        !running && "cursor-grab active:cursor-grabbing",
+                        "data-[dragging]:border-foreground/40 data-[dragging]:opacity-50",
                       )}
-                      <span className="absolute left-1.5 top-1.5 rounded-md bg-background/90 px-1.5 py-0.5 font-mono text-[10px] tabular-nums shadow-sm">
-                        {i + 1}
-                      </span>
-                      <GripVertical
-                        className="absolute right-1.5 top-1.5 hidden h-4 w-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 md:block"
-                        aria-hidden="true"
-                      />
-                    </div>
-                    <p className="mt-2 truncate px-0.5 text-xs" title={it.file.name}>
-                      {it.file.name}
-                    </p>
-                    <div className="mt-1 flex items-center justify-between">
-                      <div className="flex items-center">
-                        <IconButton label={`Move ${it.file.name} earlier`} onClick={() => reorder.move(it.id, -1)} disabled={running || i === 0}>
-                          <ChevronLeft className="h-3.5 w-3.5" />
-                        </IconButton>
-                        <IconButton label={`Move ${it.file.name} later`} onClick={() => reorder.move(it.id, 1)} disabled={running || i === items.length - 1}>
-                          <ChevronRight className="h-3.5 w-3.5" />
-                        </IconButton>
+                    >
+                      <div className="relative overflow-hidden rounded-lg bg-muted/50" style={{ aspectRatio: FRAME_ASPECT }}>
+                        {it.status === "error" ? (
+                          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 p-3 text-center">
+                            <AlertCircle className="h-4 w-4 text-destructive" />
+                            <p className="text-[11px] leading-snug text-muted-foreground">{it.error}</p>
+                          </div>
+                        ) : (
+                          <PagePreview
+                            item={it}
+                            opts={opts}
+                            onSize={(size) => patch(it.id, { size })}
+                            onBroken={() => decodePreview(it.id, it.file)}
+                          />
+                        )}
+                        <span className="absolute left-1.5 top-1.5 rounded-md bg-background/90 px-1.5 py-0.5 font-mono text-[10px] tabular-nums shadow-sm">
+                          {i + 1}
+                        </span>
+                        <GripVertical
+                          className="absolute right-1.5 top-1.5 hidden h-4 w-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 md:block"
+                          aria-hidden="true"
+                        />
                       </div>
-                      <div className="flex items-center">
-                        <IconButton label={`Rotate ${it.file.name} clockwise`} onClick={() => rotate(it.id)} disabled={running || it.status === "error"}>
-                          <RotateCw className="h-3.5 w-3.5" />
-                        </IconButton>
-                        <IconButton label={`Remove ${it.file.name}`} onClick={() => remove(it.id)} disabled={running}>
-                          <X className="h-3.5 w-3.5" />
-                        </IconButton>
+                      <p className="mt-2 truncate px-0.5 text-xs" title={it.file.name}>
+                        {it.file.name}
+                      </p>
+                      <div className="mt-1 flex items-center justify-between">
+                        <div className="flex items-center">
+                          <IconButton
+                            label={`Move ${it.file.name} earlier`}
+                            onClick={() => reorder.move(it.id, -1)}
+                            disabled={running || i === 0}
+                          >
+                            <ChevronLeft className="h-3.5 w-3.5" />
+                          </IconButton>
+                          <IconButton
+                            label={`Move ${it.file.name} later`}
+                            onClick={() => reorder.move(it.id, 1)}
+                            disabled={running || i === items.length - 1}
+                          >
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </IconButton>
+                        </div>
+                        <div className="flex items-center">
+                          <IconButton
+                            label={`Rotate ${it.file.name} clockwise`}
+                            onClick={() => rotate(it.id)}
+                            disabled={running || it.status === "error"}
+                          >
+                            <RotateCw className="h-3.5 w-3.5" />
+                          </IconButton>
+                          <IconButton label={`Remove ${it.file.name}`} onClick={() => remove(it.id)} disabled={running}>
+                            <X className="h-3.5 w-3.5" />
+                          </IconButton>
+                        </div>
                       </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+                    </li>
+                  ))}
+                </ul>
+              </div>
               <p className="sr-only" aria-live="polite">
                 {reorder.announcement}
               </p>
@@ -571,7 +597,11 @@ export default function ImageToPdfPage() {
             { title: "Download the PDF", body: "Everything is built in your browser. Nothing is uploaded." },
           ]}
         />
-        <RelatedTools className="pt-2" title="More converters" slugs={["merge-pdf", "pdf-to-image", "image-converter", "split-pdf", "word-to-pdf", "pdf-to-word"]} />
+        <RelatedTools
+          className="pt-2"
+          title="More converters"
+          slugs={["merge-pdf", "pdf-to-image", "image-converter", "split-pdf", "word-to-pdf", "pdf-to-word"]}
+        />
       </section>
 
       <FAQ items={FAQ_ITEMS} />
@@ -579,9 +609,27 @@ export default function ImageToPdfPage() {
   )
 }
 
-function IconButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+function IconButton({
+  label,
+  onClick,
+  disabled,
+  children,
+}: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  children: React.ReactNode
+}) {
   return (
-    <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" onClick={onClick} disabled={disabled} aria-label={label} title={label}>
+    <Button
+      variant="ghost"
+      size="icon"
+      className="h-7 w-7 text-muted-foreground hover:text-foreground"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+    >
       {children}
     </Button>
   )

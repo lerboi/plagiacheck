@@ -46,7 +46,14 @@ export function FileBar({
           ) : null}
         </p>
       </div>
-      <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground" onClick={onClose} disabled={disabled} aria-label="Close this PDF">
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-8 w-8 shrink-0 text-muted-foreground"
+        onClick={onClose}
+        disabled={disabled}
+        aria-label="Close this PDF"
+      >
         <X className="h-4 w-4" />
       </Button>
     </div>

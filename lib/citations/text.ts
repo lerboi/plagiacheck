@@ -45,7 +45,7 @@ export function endsWithQuestionOrBang(s: string): boolean {
 // Capitalisation
 // ---------------------------------------------------------------------------
 
-const ARTICLES_CONJ = ["a", "an", "the", "and", "but", "or", "nor", "for", "so", "yet", "as", "if", "vs", "vs.", "v.", "via"]
+const ARTICLES_CONJ = ["a", "an", "the", "and", "but", "or", "nor", "for", "so", "yet", "as", "vs", "vs.", "v.", "via"]
 const SHORT_PREPS = ["at", "by", "for", "in", "of", "off", "on", "per", "to", "up", "out", "down", "from", "into", "like", "near", "onto", "over", "past", "upon", "with", "than", "till"]
 const LONG_PREPS = [
   "about",
@@ -85,7 +85,8 @@ const LONG_PREPS = [
 /** APA capitalises every word of four letters or more; MLA and Chicago lowercase prepositions of any length. */
 function isMinor(word: string, mode: "apa" | "mla"): boolean {
   const w = word.toLowerCase()
-  if (mode === "apa") return w.length <= 3 && (ARTICLES_CONJ.includes(w) || SHORT_PREPS.includes(w))
+  // APA lists "if" among its short minor words; MLA and Chicago capitalise subordinating conjunctions.
+  if (mode === "apa") return w.length <= 3 && (w === "if" || ARTICLES_CONJ.includes(w) || SHORT_PREPS.includes(w))
   return ARTICLES_CONJ.includes(w) || SHORT_PREPS.includes(w) || LONG_PREPS.includes(w)
 }
 

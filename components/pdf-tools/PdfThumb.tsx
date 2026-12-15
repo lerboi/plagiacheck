@@ -117,7 +117,10 @@ export function PdfThumb({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={thumb.src} alt={alt} draggable={false} className="h-full w-full select-none object-fill" />
         ) : failed ? (
-          <span className="flex h-full w-full items-center justify-center bg-muted text-muted-foreground" title="This page couldn't be previewed">
+          <span
+            className="flex h-full w-full items-center justify-center bg-muted text-muted-foreground"
+            title="This page couldn't be previewed"
+          >
             <AlertCircle className="h-4 w-4" />
           </span>
         ) : null}

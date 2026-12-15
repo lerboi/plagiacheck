@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Check, ChevronLeft, ChevronRight, Lightbulb, PartyPopper, RotateCcw, RotateCw, Shuffle, Undo2 } from "lucide-react"
 
+import { renderInline } from "@/components/study/Markdown"
 import { Button } from "@/components/ui/button"
 import type { DeckCard } from "@/lib/study/decks"
 import { cn } from "@/lib/utils"
@@ -273,7 +274,7 @@ export function FlashcardStudy({ cards, onEdit }: { cards: DeckCard[]; onEdit: (
           {showHint ? (
             <p className="text-sm text-muted-foreground">
               <Lightbulb className="mr-1 inline h-3.5 w-3.5 -translate-y-px text-amber-500" />
-              {card.hint}
+              {renderInline(card.hint)}
             </p>
           ) : (
             <button
@@ -404,7 +405,7 @@ function CardFace({
             long ? "text-base sm:text-lg" : "text-lg sm:text-2xl",
           )}
         >
-          {children}
+          {renderInline(children)}
         </p>
       </div>
       <p className="text-center text-[11px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">

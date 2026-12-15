@@ -180,9 +180,16 @@ export function StudyNotices({
   error: StudyError | null
   onDismiss: () => void
 }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const showSignIn = needsSignIn && !user
+  // The run button can be far from the notice on small screens; bring it into view.
+  useEffect(() => {
+    if (showSignIn || error) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+  }, [showSignIn, error])
+  if (!showSignIn && !error) return null
   return (
-    <>
-      {needsSignIn && !user ? <ToolSignInPrompt href={signInHref} /> : null}
+    <div ref={ref} className="scroll-mt-24 space-y-3">
+      {showSignIn ? <ToolSignInPrompt href={signInHref} /> : null}
       {error ? (
         <div
           role="alert"
@@ -220,7 +227,7 @@ export function StudyNotices({
           </button>
         </div>
       ) : null}
-    </>
+    </div>
   )
 }
 

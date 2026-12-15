@@ -60,11 +60,7 @@ export function cachedThumb(doc: PDFDocumentProxy, pageNumber: number, width: nu
  * Queue a thumbnail. `cancel` drops it if it hasn't started yet (it scrolled
  * out of the list before its turn came).
  */
-export function requestThumb(
-  doc: PDFDocumentProxy,
-  pageNumber: number,
-  width: number,
-): { promise: Promise<Thumb>; cancel: () => void } {
+export function requestThumb(doc: PDFDocumentProxy, pageNumber: number, width: number): { promise: Promise<Thumb>; cancel: () => void } {
   const key = `${pageNumber}@${width}`
   const hit = done.get(doc)?.get(key)
   if (hit) return { promise: Promise.resolve(hit), cancel: () => {} }

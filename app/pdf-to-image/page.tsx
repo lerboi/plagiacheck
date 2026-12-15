@@ -104,7 +104,8 @@ export default function PdfToImagePage() {
   const [running, setRunning] = useState(false)
   const [zipping, setZipping] = useState(false)
   const [progress, setProgress] = useState({ done: 0, total: 0 })
-  const cancelRef = useRef(false)
+  /** Bumped to cancel: a run stops as soon as its id is no longer current. */
+  const runRef = useRef(0)
   const sel = usePageSelection()
 
   const pdf = useSinglePdf({
@@ -141,7 +142,7 @@ export default function PdfToImagePage() {
   // Stop a running conversion when leaving the page.
   useEffect(
     () => () => {
-      cancelRef.current = true
+      runRef.current++
     },
     [],
   )
@@ -162,7 +163,7 @@ export default function PdfToImagePage() {
   const pixels = firstPage ? outputPixels(firstPage, scale) : null
 
   const closeFile = () => {
-    cancelRef.current = true
+    runRef.current++
     setRunning(false)
     setResults(new Map())
     setFirstPage(null)
@@ -175,30 +176,34 @@ export default function PdfToImagePage() {
     const key = settingsKey
     const todo = selectedList.filter((n) => results.get(n)?.key !== key)
     if (!todo.length) return
-    cancelRef.current = false
+    const runId = ++runRef.current
     setRunning(true)
     setProgress({ done: 0, total: todo.length })
     let failed = 0
     try {
       const { pageToImage } = await import("@/lib/pdf-tools/raster")
       for (let i = 0; i < todo.length; i++) {
-        if (cancelRef.current || pdf.docRef.current !== current) return
+        if (runId !== runRef.current) return
         const n = todo[i]
         try {
           const page = await current.getPage(n)
-          const out = await pageToImage(page, {
-            scale,
-            mime: meta.mime,
-            quality: meta.lossy ? quality / 100 : undefined,
-            maxPixels: MAX_PIXELS,
-          })
-          page.cleanup()
+          let out: Awaited<ReturnType<typeof pageToImage>>
+          try {
+            out = await pageToImage(page, {
+              scale,
+              mime: meta.mime,
+              quality: meta.lossy ? quality / 100 : undefined,
+              maxPixels: MAX_PIXELS,
+            })
+          } finally {
+            page.cleanup()
+          }
           if (out.blob.type !== meta.mime) throw new Error(`This browser can't save ${meta.label} images.`)
-          if (pdf.docRef.current !== current) return
+          if (runId !== runRef.current) return
           const result: PageResult = { blob: out.blob, width: out.width, height: out.height, key, name: `${base}-page-${n}.${meta.ext}` }
           setResults((prev) => new Map(prev).set(n, result))
         } catch (error) {
-          if (pdf.docRef.current !== current) return
+          if (runId !== runRef.current) return
           failed++
           console.error(error)
         }
@@ -209,12 +214,17 @@ export default function PdfToImagePage() {
       if (failed) {
         toast({
           title: `${failed} page${failed === 1 ? "" : "s"} couldn't be converted`,
-          description: failed === todo.length && format === "webp" ? "Try PNG or JPG instead." : "The rest are ready to download.",
+          description:
+            failed < todo.length
+              ? "The rest are ready to download."
+              : format === "webp"
+                ? "Try PNG or JPG instead."
+                : "Try a lower resolution.",
           variant: "destructive",
         })
       }
     } finally {
-      if (pdf.docRef.current === current) setRunning(false)
+      if (runId === runRef.current) setRunning(false)
     }
   }
 
@@ -297,7 +307,13 @@ export default function PdfToImagePage() {
         ) : null}
 
         {pdf.phase === "password" && file ? (
-          <PdfPasswordPrompt fileName={file.name} incorrect={pdf.wrongPassword} busy={pdf.unlocking} onSubmit={pdf.unlock} onCancel={closeFile} />
+          <PdfPasswordPrompt
+            fileName={file.name}
+            incorrect={pdf.wrongPassword}
+            busy={pdf.unlocking}
+            onSubmit={pdf.unlock}
+            onCancel={closeFile}
+          />
         ) : null}
 
         {pdf.phase === "ready" && doc && file ? (
@@ -311,7 +327,8 @@ export default function PdfToImagePage() {
                   done={progress.done}
                   total={progress.total}
                   onCancel={() => {
-                    cancelRef.current = true
+                    runRef.current++
+                    setRunning(false)
                   }}
                 />
               ) : null}
@@ -327,20 +344,23 @@ export default function PdfToImagePage() {
                 disabled={running}
               />
 
-              <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-4 xl:grid-cols-5" aria-label="Pages">
-                {Array.from({ length: numPages }, (_, i) => i + 1).map((n) => (
-                  <PageTile
-                    key={n}
-                    doc={doc}
-                    n={n}
-                    selected={sel.selected.has(n)}
-                    result={results.get(n)?.key === settingsKey ? results.get(n) : undefined}
-                    formatLabel={meta.label}
-                    disabled={running}
-                    onToggle={(extend) => sel.toggle(n, extend)}
-                  />
-                ))}
-              </ul>
+              {/* On small screens the grid scrolls in place so the settings below stay close. */}
+              <div className="max-h-[65vh] overflow-y-auto p-0.5 lg:max-h-none lg:overflow-visible lg:p-0">
+                <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-4 xl:grid-cols-5" aria-label="Pages">
+                  {Array.from({ length: numPages }, (_, i) => i + 1).map((n) => (
+                    <PageTile
+                      key={n}
+                      doc={doc}
+                      n={n}
+                      selected={sel.selected.has(n)}
+                      result={results.get(n)?.key === settingsKey ? results.get(n) : undefined}
+                      formatLabel={meta.label}
+                      disabled={running}
+                      onToggle={(extend) => sel.toggle(n, extend)}
+                    />
+                  ))}
+                </ul>
+              </div>
             </div>
 
             <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
@@ -369,7 +389,15 @@ export default function PdfToImagePage() {
                       <span className="font-medium text-muted-foreground">Quality</span>
                       <span className="font-mono tabular-nums">{quality}%</span>
                     </div>
-                    <Slider value={[quality]} min={40} max={100} step={1} onValueChange={(v) => setQuality(v[0])} aria-label="Quality" disabled={running} />
+                    <Slider
+                      value={[quality]}
+                      min={40}
+                      max={100}
+                      step={1}
+                      onValueChange={(v) => setQuality(v[0])}
+                      aria-label="Quality"
+                      disabled={running}
+                    />
                     <p className="text-[11px] text-muted-foreground">Lower is smaller. Keep it high for pages with small text.</p>
                   </div>
                 ) : null}
@@ -427,7 +455,11 @@ export default function PdfToImagePage() {
             { title: "Download", body: "Get one image, or every page in a single zip. Nothing is uploaded." },
           ]}
         />
-        <RelatedTools className="pt-2" title="More converters" slugs={["image-to-pdf", "split-pdf", "image-converter", "pdf-to-word", "merge-pdf", "word-to-pdf"]} />
+        <RelatedTools
+          className="pt-2"
+          title="More converters"
+          slugs={["image-to-pdf", "split-pdf", "image-converter", "pdf-to-word", "merge-pdf", "word-to-pdf"]}
+        />
       </section>
 
       <FAQ items={FAQ_ITEMS} />
@@ -477,7 +509,9 @@ function PageTile({
           aria-hidden="true"
           className={cn(
             "absolute left-2.5 top-2.5 inline-flex h-4 w-4 items-center justify-center rounded border shadow-sm transition-colors",
-            selected ? "border-foreground bg-foreground text-background" : "border-neutral-300 bg-white/90 dark:border-neutral-600 dark:bg-neutral-900/80",
+            selected
+              ? "border-foreground bg-foreground text-background"
+              : "border-neutral-300 bg-white/90 dark:border-neutral-600 dark:bg-neutral-900/80",
           )}
         >
           {selected ? <Check className="h-3 w-3" strokeWidth={3} /> : null}

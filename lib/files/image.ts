@@ -7,6 +7,7 @@
  * small hand-written encoders for BMP and ICO, which canvas can't produce.
  */
 import { extensionOf } from "./format"
+import { jpegOrientation } from "@/lib/pdf-tools/jpeg"
 
 export type OutputFormat = "png" | "jpeg" | "webp" | "avif" | "bmp" | "ico"
 
@@ -274,8 +275,12 @@ export async function imageForPdf(
 ): Promise<{ bytes: Uint8Array; kind: "jpg" | "png"; width: number; height: number }> {
   const ext = extensionOf(file.name)
   const max = opts.maxDimension ?? 3000
+  const isJpeg = file.type === "image/jpeg" || ext === "jpg" || ext === "jpeg" || ext === "jfif"
+  // PDF ignores EXIF orientation, so a phone photo stored sideways must be
+  // re-encoded upright rather than passed through.
+  const sideways = isJpeg && jpegOrientation(new Uint8Array(await file.slice(0, 128 * 1024).arrayBuffer())) !== 1
   // JPEGs and PNGs that are already a sane size go in untouched (no quality loss).
-  if ((file.type === "image/jpeg" || ext === "jpg" || ext === "jpeg") || (file.type === "image/png" || ext === "png")) {
+  if (!sideways && (isJpeg || file.type === "image/png" || ext === "png")) {
     const img = await decodeImage(file)
     const { width, height } = img
     if (width <= max && height <= max) {

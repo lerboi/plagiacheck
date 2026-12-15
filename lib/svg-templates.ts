@@ -937,7 +937,9 @@ function renderBarChart(spec: DataChartSpec, ctx: ChartCtx): string {
     const cx = left + i * groupW + groupW / 2
     if (rotate) {
       const ly = bottom + 14
-      svg += textEl(cx, ly, ellipsize(cat, 150, FONT_SM), {
+      // Rotated labels run down-left; keep them inside the canvas.
+      const room = Math.min(150, (cx - 8) / Math.cos((40 * Math.PI) / 180))
+      svg += textEl(cx, ly, ellipsize(cat, room, FONT_SM), {
         size: FONT_SM,
         anchor: "end",
         fill: ctx.c.sub,
@@ -1062,20 +1064,27 @@ function niceScaleTight(min: number, max: number): { lo: number; hi: number; tic
 function renderPieChart(spec: DataChartSpec, ctx: ChartCtx): string {
   const { categories, series } = chartSeries(spec)
   const values = series[0]?.values ?? []
-  let slices = categories
+  let slices: { name: string; value: number; other?: boolean }[] = categories
     .map((name, i) => ({ name, value: values[i] }))
     .filter((d): d is { name: string; value: number } => typeof d.value === "number" && d.value > 0)
   const dropped = values.some((v) => v !== null && v <= 0)
   if (slices.length > 10) {
     const sorted = [...slices].sort((a, b) => b.value - a.value)
     const rest = sorted.slice(9).reduce((s, d) => s + d.value, 0)
-    slices = [...sorted.slice(0, 9), { name: "Other", value: rest }]
+    slices = [...sorted.slice(0, 9), { name: "Other", value: rest, other: true }]
   }
   const W = 800
   const head = chartHeader(W, spec.title, spec.description, ctx)
   if (!slices.length) return emptyChart(spec.title, ctx, "A pie chart needs at least one positive value")
 
   const total = slices.reduce((s, d) => s + d.value, 0)
+  // Eight palette colours, then lighter tints; "Other" is always neutral.
+  const colorOf = (i: number) =>
+    slices[i].other
+      ? ctx.c.axis
+      : i < ctx.pal.length
+        ? ctx.pal[i]
+        : mixColors(ctx.pal[i % ctx.pal.length], ctx.c.bg, 0.45)
   const r = 150
   const top = head.height + 16
   const cx = 230
@@ -1089,7 +1098,7 @@ function renderPieChart(spec: DataChartSpec, ctx: ChartCtx): string {
   let svg = head.svg
   let acc = 0
   slices.forEach((d, i) => {
-    const color = ctx.pal[i % ctx.pal.length]
+    const color = colorOf(i)
     const frac = d.value / total
     if (frac >= 0.99999) {
       svg += `<circle cx="${num(cx)}" cy="${num(cy)}" r="${r}" fill="${color}"/>`
@@ -1108,7 +1117,7 @@ function renderPieChart(spec: DataChartSpec, ctx: ChartCtx): string {
       const mid = ((acc + d.value / 2) / total) * Math.PI * 2 - Math.PI / 2
       acc += d.value
       if (frac < 0.05) return
-      const color = ctx.pal[i % ctx.pal.length]
+      const color = colorOf(i)
       const lr = frac >= 0.99999 ? 0 : r * 0.64
       svg += textEl(cx + Math.cos(mid) * lr, cy + Math.sin(mid) * lr + 5, `${Math.round(frac * 100)}%`, {
         size: 14,
@@ -1120,7 +1129,7 @@ function renderPieChart(spec: DataChartSpec, ctx: ChartCtx): string {
   }
   slices.forEach((d, i) => {
     const ly = legendTop + i * rowH + 18
-    const color = ctx.pal[i % ctx.pal.length]
+    const color = colorOf(i)
     const right = `${formatNum(d.value)} · ${Math.round((d.value / total) * 1000) / 10}%`
     const rightW = measureText(right, 12)
     svg += rectEl(legendX, ly - 11, 14, 14, color, `rx="3"`)
@@ -1246,14 +1255,17 @@ function renderTimelineHorizontal(spec: Extract<ChartSpec, { chartType: "timelin
     svg += `<line x1="${num(x)}" y1="${num(lineY)}" x2="${num(x)}" y2="${num(tip)}" stroke="${color}" stroke-width="2"/>`
     svg += `<circle cx="${num(x)}" cy="${num(lineY)}" r="9" fill="${color}" stroke="${ctx.c.bg}" stroke-width="3"/>`
     const dateColor = adjustForContrast(color, ctx.c.bg, 3)
+    // Centre the text block on the event, but never past the canvas edge.
+    const blockW = Math.max(measureText(b.date, 13, { bold: true }), ...b.lines.map((l) => measureText(l, 12.5)))
+    const lx = clamp(x, blockW / 2 + 16, W - blockW / 2 - 16)
     if (above) {
       const lastBase = tip - 10
       const firstBase = lastBase - (b.lines.length - 1) * 16
-      svg += textEl(x, firstBase - 20, b.date, { size: 13, weight: 700, anchor: "middle", fill: dateColor })
-      svg += linesEl(b.lines, x, firstBase, 16, { size: 12.5, anchor: "middle", fill: ctx.c.sub })
+      svg += textEl(lx, firstBase - 20, b.date, { size: 13, weight: 700, anchor: "middle", fill: dateColor })
+      svg += linesEl(b.lines, lx, firstBase, 16, { size: 12.5, anchor: "middle", fill: ctx.c.sub })
     } else {
-      svg += textEl(x, tip + 20, b.date, { size: 13, weight: 700, anchor: "middle", fill: dateColor })
-      svg += linesEl(b.lines, x, tip + 38, 16, { size: 12.5, anchor: "middle", fill: ctx.c.sub })
+      svg += textEl(lx, tip + 20, b.date, { size: 13, weight: 700, anchor: "middle", fill: dateColor })
+      svg += linesEl(b.lines, lx, tip + 38, 16, { size: 12.5, anchor: "middle", fill: ctx.c.sub })
     }
   })
   return svgDoc(svg, W, H, { title: spec.title, background: ctx.c.bg })
@@ -1868,14 +1880,18 @@ interface ThumbCtx {
   rand: () => number
 }
 
-function titleFit(ctx: ThumbCtx, maxWidth: number, o: { font?: FontKind; scale?: number; maxHeight?: number } = {}): FittedText {
+function titleFit(
+  ctx: ThumbCtx,
+  maxWidth: number,
+  o: { font?: FontKind; scale?: number; maxHeight?: number; extraLines?: number } = {},
+): FittedText {
   const { W, H, orient } = ctx
   const s = o.scale ?? 1
   const maxSize = Math.round((orient === "landscape" ? H * 0.135 : orient === "square" ? W * 0.095 : W * 0.1) * s)
   const minSize = Math.round((orient === "landscape" ? H * 0.06 : W * 0.05) * s)
   return fitText(ctx.title, {
     maxWidth,
-    maxLines: orient === "landscape" ? 3 : orient === "square" ? 4 : 5,
+    maxLines: (orient === "landscape" ? 3 : orient === "square" ? 4 : 5) + (o.extraLines ?? 0),
     maxSize,
     minSize,
     bold: true,
@@ -1891,11 +1907,25 @@ function subtitleLines(ctx: ThumbCtx, maxWidth: number, size: number, o: Measure
 }
 
 function subtitleSize(ctx: ThumbCtx): number {
-  return Math.round(clamp(Math.min(ctx.W, ctx.H) * 0.042, 22, 44))
+  return Math.round(clamp(Math.min(ctx.W, ctx.H) * 0.045, 24, 46))
 }
 
 function kickerSize(ctx: ThumbCtx): number {
-  return Math.round(clamp(Math.min(ctx.W, ctx.H) * 0.03, 16, 30))
+  return Math.round(clamp(Math.min(ctx.W, ctx.H) * 0.036, 18, 34))
+}
+
+/**
+ * Nudge a background darker (for light text) or lighter (for dark text) until
+ * large text reaches `min` contrast, so the chosen text colour stays usable.
+ */
+function bgForText(bg: string, text: string, min = 3.2): string {
+  if (contrastRatio(text, bg) >= min) return bg
+  const toward = luminance(text) > 0.4 ? "#000000" : "#ffffff"
+  for (let t = 0.08; t <= 0.64; t += 0.08) {
+    const c = mixColors(bg, toward, t)
+    if (contrastRatio(text, c) >= min) return c
+  }
+  return mixColors(bg, toward, 0.64)
 }
 
 /** Pick the title colour: the palette's text colour when it reads well, else ink or white. */
@@ -1907,11 +1937,13 @@ function titleColor(pal: Required<ThumbnailPalette>, bgs: string[], min = 3): st
 }
 
 function thumbGradient(ctx: ThumbCtx): string {
-  const { W, H, pad, pal, uid, orient } = ctx
-  const mid = mixColors(pal.from, pal.to, 0.5)
-  const ink = titleColor(pal, [pal.from, mid, pal.to], 3)
+  const { W, H, pad, uid, orient } = ctx
+  const from = bgForText(ctx.pal.from, ctx.pal.text)
+  const to = bgForText(ctx.pal.to, ctx.pal.text)
+  const pal = { ...ctx.pal, from, to }
+  const ink = titleColor(pal, [from, mixColors(from, to, 0.5), to], 3)
   const m = Math.min(W, H)
-  let svg = `<defs>${gradientDef(`${uid}bg`, pal.from, pal.to)}<radialGradient id="${uid}gl" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${pal.accent}" stop-opacity="0.55"/><stop offset="1" stop-color="${pal.accent}" stop-opacity="0"/></radialGradient></defs>`
+  let svg = `<defs>${gradientDef(`${uid}bg`, from, to)}<radialGradient id="${uid}gl" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${pal.accent}" stop-opacity="0.55"/><stop offset="1" stop-color="${pal.accent}" stop-opacity="0"/></radialGradient></defs>`
   svg += rectEl(0, 0, W, H, `url(#${uid}bg)`)
   svg += `<circle cx="${num(W * 0.9)}" cy="${num(H * 0.88)}" r="${num(m * 0.55)}" fill="url(#${uid}gl)"/>`
   svg += `<circle cx="${num(W * 0.06)}" cy="${num(H * 0.04)}" r="${num(m * 0.3)}" fill="#ffffff" opacity="0.08"/>`
@@ -1950,7 +1982,7 @@ function thumbGradient(ctx: ThumbCtx): string {
 function thumbMinimal(ctx: ThumbCtx): string {
   const { W, H, pad, pal, orient } = ctx
   const bg = mixColors(pal.from, "#ffffff", 0.94)
-  const ink = titleColor(pal, [bg], 4.5) === WHITE ? "#111827" : titleColor(pal, [bg], 4.5)
+  const ink = contrastRatio(pal.text, bg) >= 4.5 ? pal.text : "#111827"
   const muted = mixColors(ink, bg, 0.42)
   const accent = adjustForContrast(pal.from, bg, 3)
   let svg = rectEl(0, 0, W, H, bg)
@@ -1964,7 +1996,7 @@ function thumbMinimal(ctx: ThumbCtx): string {
   const subH = sub.length ? 28 + sub.length * ss * 1.35 : 0
   const top = pad + ks * 3
   const bottom = H - pad - 60
-  const t = titleFit(ctx, maxW, { scale: 0.86, maxHeight: bottom - top - subH })
+  const t = titleFit(ctx, maxW, { scale: 0.86, maxHeight: bottom - top - subH, extraLines: orient === "landscape" ? 1 : 0 })
   const blockH = t.lines.length * t.lineHeight + subH
   let y = top + Math.max(0, (bottom - top - blockH) / 2)
   svg += linesEl(t.lines, pad, y + t.size * 0.86, t.lineHeight, { size: t.size, weight: 700, fill: ink, spacing: -t.size * 0.02 })
@@ -1978,7 +2010,7 @@ function thumbMinimal(ctx: ThumbCtx): string {
 function thumbEditorial(ctx: ThumbCtx): string {
   const { W, H, pad, pal, orient } = ctx
   const paper = mixColors("#f7f2e7", pal.from, 0.04)
-  const ink = "#1c1917"
+  const ink = contrastRatio(pal.text, paper) >= 4.5 ? pal.text : "#1c1917"
   const muted = "#57534e"
   const panel = pal.from
   let svg = rectEl(0, 0, W, H, paper)
@@ -2008,7 +2040,12 @@ function thumbEditorial(ctx: ThumbCtx): string {
   const ss = subtitleSize(ctx)
   const sub = subtitleLines(ctx, textW, ss, { font: "serif" })
   const subH = sub.length ? 26 + sub.length * ss * 1.35 : 0
-  const t = titleFit(ctx, textW, { font: "serif", scale: 0.95, maxHeight: textBottom - top - subH })
+  const t = titleFit(ctx, textW, {
+    font: "serif",
+    scale: 0.95,
+    maxHeight: textBottom - top - subH,
+    extraLines: orient === "landscape" ? 1 : 0,
+  })
   const blockH = t.lines.length * t.lineHeight + subH
   let y = top + Math.max(0, (textBottom - top - blockH) / 2)
   svg += linesEl(t.lines, pad, y + t.size * 0.82, t.lineHeight, { size: t.size, weight: 700, font: "serif", fill: ink, spacing: -t.size * 0.01 })
@@ -2022,7 +2059,7 @@ function thumbTech(ctx: ThumbCtx): string {
   const bg = mixColors("#060912", pal.from, 0.08)
   const m = Math.min(W, H)
   const cell = Math.round(m * 0.06)
-  const ink = titleColor({ ...pal, text: pal.text }, [bg], 4.5)
+  const ink = titleColor(pal, [bg], 4.5)
   const accent = adjustForContrast(pal.accent, bg, 4.5)
   let svg = `<defs>`
   svg += `<pattern id="${uid}grid" width="${cell}" height="${cell}" patternUnits="userSpaceOnUse"><path d="M${cell} 0 L0 0 0 ${cell}" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="1"/></pattern>`
@@ -2073,7 +2110,7 @@ function thumbTech(ctx: ThumbCtx): string {
 
 function thumbPlayful(ctx: ThumbCtx): string {
   const { W, H, pad, pal, rand, orient } = ctx
-  const bg = pal.from
+  const bg = bgForText(pal.from, pal.text)
   const m = Math.min(W, H)
   const ink = titleColor(pal, [bg], 3)
   const shadow = ink === WHITE ? mixColors(bg, "#000000", 0.45) : mixColors(bg, "#ffffff", 0.55)

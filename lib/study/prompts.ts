@@ -58,7 +58,9 @@ export function flashcardsPrompt(opts: FlashcardOptions, text: string, topic: st
   const lines = [
     `Card style: ${opts.style}`,
     `Difficulty: ${opts.difficulty}`,
-    `Number of cards: up to ${opts.count}. Aim for ${opts.count} if the material supports that many distinct, accurate cards; otherwise return fewer.`,
+    text
+      ? `Number of cards: up to ${opts.count}. Aim for ${opts.count} if the material supports that many distinct, accurate cards; otherwise return fewer.`
+      : `Number of cards: ${opts.count}.`,
   ]
   if (text && topic) lines.push(`Focus: ${topic} (only cover this part of the material)`)
   else if (topic) lines.push(`Topic: ${topic}`)
@@ -104,7 +106,9 @@ export function quizPrompt(opts: QuizOptions, text: string, topic: string): stri
   const lines = [
     `Question types: ${opts.types.map((t) => TYPE_LABELS[t]).join(", ")}`,
     `Difficulty: ${opts.difficulty}`,
-    `Number of questions: up to ${opts.count}. Aim for ${opts.count} if the material supports that many distinct, accurate questions; otherwise return fewer.`,
+    text
+      ? `Number of questions: up to ${opts.count}. Aim for ${opts.count} if the material supports that many distinct, accurate questions; otherwise return fewer.`
+      : `Number of questions: ${opts.count}.`,
   ]
   if (text && topic) lines.push(`Focus: ${topic} (only cover this part of the material)`)
   else if (topic) lines.push(`Topic: ${topic}`)

@@ -1,233 +1,127 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useMemo, useState } from "react"
+import { Trash2, Wand2 } from "lucide-react"
+
+import { FAQ } from "@/components/FAQ"
 import { Nav } from "@/components/nav"
+import { DiffView } from "@/components/tool-kit/DiffView"
+import { ImportTextButton } from "@/components/tool-kit/ImportTextButton"
+import { ResultActions } from "@/components/tool-kit/ResultActions"
+import { Segmented } from "@/components/tool-kit/Segmented"
+import { HowItWorks, RelatedTools } from "@/components/tool-kit/ToolExtras"
+import { ToolPageHeader } from "@/components/tool-page-header"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { Loader2, Wand2, Copy, Check, Download, ArrowLeftRight, BarChart, Sliders } from "lucide-react"
-import { useTokenStore, getAuthHeader } from "@/lib/store"
-import { useRouter } from "next/navigation"
-import { Slider } from "@/components/ui/slider"
-import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { FAQ } from "@/components/FAQ"
-import Link from "next/link"
-import { useToast } from "@/hooks/use-toast"
-import { createClientComponentClient } from "@supabase/auth-helpers-nextjs"
-import type { User } from "@supabase/auth-helpers-nextjs"
-import { ToolSignInPrompt } from "@/components/tool-signin-prompt"
-import { ToolPageHeader } from "@/components/tool-page-header"
-import { ResultReveal } from "@/components/plagia-ai/ResultReveal"
+import { KeepTermsField } from "@/components/writing/KeepTermsField"
+import { ToolNotice } from "@/components/writing/ToolNotice"
+import { EmptyResult, InputStats, Pane, RunButton, ShortcutHint } from "@/components/writing/ToolShell"
+import { useDraft, useRunShortcut } from "@/components/writing/use-input-helpers"
+import { useWritingTool } from "@/components/writing/use-writing-tool"
+import { useHandoff } from "@/hooks/use-handoff"
+import { changedPercent, diffWords } from "@/lib/text-diff"
+import { parseTerms } from "@/lib/writing/terms"
+import { countWords, estimateTokens, MAX_INPUT_CHARS } from "@/lib/writing/text-stats"
+import type { HumanizeResult, HumanizeTone } from "@/lib/writing/types"
+
+const PATH = "/ai-humanizer"
+
+const TONES: { value: HumanizeTone; label: string; hint: string }[] = [
+  { value: "casual", label: "Casual", hint: "Conversational, everyday words" },
+  { value: "professional", label: "Professional", hint: "Clear and confident, no slang" },
+  { value: "academic", label: "Academic", hint: "Precise, measured, no contractions" },
+  { value: "friendly", label: "Friendly", hint: "Warm and encouraging" },
+  { value: "persuasive", label: "Persuasive", hint: "Confident, benefit-led" },
+  { value: "creative", label: "Creative", hint: "Vivid, varied rhythm" },
+]
+
+type Intensity = "light" | "balanced" | "strong"
+const INTENSITY: { value: Intensity; label: string; hint: string; level: number }[] = [
+  { value: "light", label: "Light", hint: "Fix stiff phrasing, keep the sentence structure", level: 25 },
+  { value: "balanced", label: "Balanced", hint: "Also vary sentence length and flow", level: 50 },
+  { value: "strong", label: "Strong", hint: "Restructure freely within each paragraph", level: 80 },
+]
+const intensityFor = (level: number): Intensity => (level <= 30 ? "light" : level <= 65 ? "balanced" : "strong")
 
 const FAQ_ITEMS = [
   {
-    question: "What tones can I choose?",
+    question: "What does the AI Humanizer do?",
     answer:
-      "Six presets: casual, professional, academic, creative, friendly, and persuasive. The tone shapes vocabulary and sentence style while keeping your original meaning.",
+      "It rewrites stiff, formulaic text so it reads naturally: it cuts stock phrases and filler, varies sentence length, prefers plain and specific words, and keeps your meaning, facts, numbers, names and citations. It works on any text that sounds robotic, whether a person or a tool drafted it.",
   },
   {
-    question: "What does the humanization level slider do?",
+    question: "What do Tone and Intensity change?",
     answer:
-      "It controls how aggressively the text is rewritten. A low level makes light touch-ups to phrasing; a high level restructures sentences and varies rhythm much more heavily.",
+      "Tone sets the vocabulary and register, from casual to academic. Intensity sets how much the structure changes: Light only fixes stiff phrasing, Balanced also reshapes sentences for flow, and Strong reorganizes freely within each paragraph.",
   },
   {
-    question: "Will the output pass AI detectors?",
+    question: "Is this a way to get past AI detectors?",
     answer:
-      "There is no guarantee. Humanizing varies word choice and sentence rhythm, which often lowers detection scores, but detectors differ and evolve — no tool can honestly promise a pass.",
+      "No, and it isn't built for that. It's for making writing clearer and more natural to read. Rewording doesn't change whose ideas they are. If your school or course has rules about AI tools, follow them and disclose AI help where it's required.",
   },
   {
-    question: "Should I check the result with an AI detector?",
+    question: "Will it change my meaning?",
     answer:
-      "Yes, that is the recommended workflow. Run the humanized text through our AI Detector to see the sentence-level scores, then re-humanize or hand-edit the passages that still read as AI.",
+      "It's instructed to keep every fact and claim, but Strong intensity takes more freedom with structure. Use the Changes view to see exactly what was edited and proofread the result before you use it.",
   },
   {
-    question: "Does humanizing change the meaning of my text?",
+    question: "How is \"words changed\" calculated?",
     answer:
-      "It aims to preserve meaning while changing expression, but heavier rewrite levels take more liberties. Always proofread the output before using it.",
+      "The result is compared with your original word by word. The percentage is the share of your original words that were replaced or removed, so it reflects real edits rather than a rough estimate.",
   },
   {
-    question: "How much does it cost?",
+    question: "How much does it cost, and is there a limit?",
     answer:
-      "Token cost scales with text length at roughly 1 text token per 6 characters. Failed runs are refunded automatically.",
+      "One text token per 6 characters of input, up to 50,000 characters per run. If a run fails or comes back empty, the tokens are refunded automatically.",
   },
 ]
 
-export default function AIHumanizer() {
+interface Result {
+  input: string
+  output: string
+  tone: HumanizeTone
+  level: number
+  missingTerms: string[]
+}
+
+export default function AiHumanizerPage() {
+  const { user, remaining, failure, clearFailure, call } = useWritingTool()
   const [text, setText] = useState("")
-  const [humanizedText, setHumanizedText] = useState("")
-  const [isProcessing, setIsProcessing] = useState(false)
-  const [needsSignIn, setNeedsSignIn] = useState(false)
-  const { remainingWords, syncWordBalance } = useTokenStore()
-  const router = useRouter()
-  const [error, setError] = useState<string | null>(null)
-  const [humanizationLevel, setHumanizationLevel] = useState(50)
-  const [tone, setTone] = useState("casual")
-  const [copied, setCopied] = useState(false)
-  const [viewMode, setViewMode] = useState<"split" | "stacked">("split")
-  const { toast } = useToast()
-  const supabase = createClientComponentClient()
-  const [user, setUser] = useState<User | null>(null)
+  const [tone, setTone] = useState<HumanizeTone>("professional")
+  const [intensity, setIntensity] = useState<Intensity>("balanced")
+  const [keep, setKeep] = useState("")
+  const [running, setRunning] = useState(false)
+  const [result, setResult] = useState<Result | null>(null)
+  const [view, setView] = useState<"clean" | "changes">("clean")
 
-  useEffect(() => {
-    const checkSession = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      setUser(session?.user || null)
-    }
-    checkSession()
+  useDraft("ai-humanizer", text, setText)
+  useHandoff((t) => {
+    setText(t)
+    setResult(null)
+  })
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user || null)
-    })
-    return () => { authListener.subscription.unsubscribe() }
-  }, [supabase.auth])
+  const cost = estimateTokens(text)
+  const tooLong = text.length > MAX_INPUT_CHARS
+  const canRun = !!text.trim() && !tooLong && !running
 
-  const calculateRequiredTokens = (text: string) => {
-    return Math.ceil(text.length / 6)
+  const run = async () => {
+    if (!canRun) return
+    const source = text
+    const level = INTENSITY.find((i) => i.value === intensity)!.level
+    setRunning(true)
+    const res = await call<HumanizeResult>("humanize", source, { tone, level, keep: parseTerms(keep) })
+    setRunning(false)
+    if (!res.ok) return
+    const r = res.data.result
+    setResult({ input: source, output: r.humanizedText, tone: r.tone, level: r.level, missingTerms: r.missingTerms ?? [] })
   }
 
-  const handleHumanize = async () => {
-    if (!user) {
-      setNeedsSignIn(true)
-      return
-    }
-    setNeedsSignIn(false)
+  useRunShortcut(() => void run())
 
-    if (!text.trim()) return
-
-    const requiredTokens = calculateRequiredTokens(text)
-    if (requiredTokens > remainingWords) {
-      router.push("/pricing")
-      return
-    }
-
-    setIsProcessing(true)
-    setHumanizedText("")
-    setError(null)
-
-    try {
-      const authHeader = await getAuthHeader()
-      const response = await fetch("/api/ai-tools", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeader },
-        body: JSON.stringify({
-          text,
-          tool: "humanize",
-          options: { tone, level: humanizationLevel }
-        }),
-      })
-
-      if (response.status === 401) {
-        router.push("/signin?next=/ai-humanizer")
-        return
-      }
-      if (response.status === 402) {
-        await syncWordBalance()
-        router.push("/pricing")
-        return
-      }
-
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to humanize text")
-      }
-
-      setHumanizedText(data.result.humanizedText || text)
-      await syncWordBalance(data.remainingTokens)
-
-      toast({
-        title: "Humanization Complete",
-        description: "Your text has been successfully humanized.",
-        variant: "success",
-      })
-    } catch (err) {
-      console.error("Error humanizing text:", err)
-      const errorMessage = err instanceof Error ? err.message : "Failed to humanize"
-      setError(errorMessage)
-      toast({
-        title: "Error",
-        description: errorMessage,
-        variant: "destructive",
-      })
-    } finally {
-      setIsProcessing(false)
-    }
-  }
-
-  const handleCopy = async () => {
-    if (!humanizedText) return
-    try {
-      await navigator.clipboard.writeText(humanizedText)
-      setCopied(true)
-      toast({
-        title: "Copied!",
-        description: "Humanized text copied to clipboard",
-        variant: "success",
-      })
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      toast({
-        title: "Copy failed",
-        description: "Could not access the clipboard. Please copy manually.",
-        variant: "destructive",
-      })
-    }
-  }
-
-  const handleDownload = () => {
-    if (!humanizedText) return
-    const blob = new Blob([humanizedText], { type: "text/plain" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = "humanized.txt"
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
-  const tones = [
-    { value: "casual", label: "Casual", desc: "Relaxed and conversational" },
-    { value: "professional", label: "Professional", desc: "Business appropriate" },
-    { value: "academic", label: "Academic", desc: "Scholarly and formal" },
-    { value: "creative", label: "Creative", desc: "Expressive and original" },
-    { value: "friendly", label: "Friendly", desc: "Warm and approachable" },
-    { value: "persuasive", label: "Persuasive", desc: "Compelling and convincing" },
-  ]
-
-  // Jaccard distance over word multisets — robust to insertions/deletions
-  // (the previous positional index diff inflated wildly on length changes).
-  const getChangedWords = () => {
-    if (!text || !humanizedText) return { original: 0, output: 0, percentage: 0 }
-    const tokenize = (s: string) =>
-      s.toLowerCase().split(/\s+/).filter(Boolean)
-
-    const orig = tokenize(text)
-    const out = tokenize(humanizedText)
-    if (orig.length === 0 || out.length === 0) {
-      return { original: orig.length, output: out.length, percentage: 0 }
-    }
-
-    const counts = new Map<string, number>()
-    orig.forEach((w) => counts.set(w, (counts.get(w) || 0) + 1))
-    let shared = 0
-    out.forEach((w) => {
-      const c = counts.get(w) || 0
-      if (c > 0) {
-        shared++
-        counts.set(w, c - 1)
-      }
-    })
-
-    const union = orig.length + out.length - shared
-    const distance = union > 0 ? 1 - shared / union : 0
-    return {
-      original: orig.length,
-      output: out.length,
-      percentage: Math.round(distance * 100),
-    }
-  }
-
-  const changes = getChangedWords()
+  const ops = useMemo(() => (result ? diffWords(result.input, result.output) : []), [result])
+  const changed = result ? changedPercent(result.input, result.output, ops) : 0
+  const toneLabel = (t: HumanizeTone) => TONES.find((x) => x.value === t)?.label ?? t
+  const intensityLabel = (level: number) => INTENSITY.find((i) => i.value === intensityFor(level))?.label ?? ""
 
   return (
     <div className="min-h-screen bg-background">
@@ -235,244 +129,137 @@ export default function AIHumanizer() {
       <ToolPageHeader
         icon={Wand2}
         title="AI Humanizer"
-        description="Transform AI-generated text into natural, human-sounding writing. Adjust the humanization level and choose a tone that fits your voice."
-        category="AI Tools"
+        description="Make stiff, formulaic writing read naturally. Choose a tone and how much to change, keep key terms exactly, and see every edit."
+        category="Writing Tools"
         iconColor="text-pink-500"
         iconBg="bg-pink-500/10 border-pink-500/20"
         categoryColor="text-pink-600 dark:text-pink-400"
       />
-      <section className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4">
-        {needsSignIn && !user && <ToolSignInPrompt href="/signin?next=/ai-humanizer" />}
 
-        {!!user && text.trim() && calculateRequiredTokens(text) > remainingWords && (
-          <p className="text-xs text-amber-600 dark:text-amber-400">
-            Need {calculateRequiredTokens(text)} tokens — you have {remainingWords}.{" "}
-            <Link href="/pricing" className="underline font-medium">Upgrade</Link>
-          </p>
-        )}
-
-        {text.length > 50000 && (
-          <p className="text-xs text-amber-600 dark:text-amber-400">
-            Text is too long — the maximum is 50,000 characters (currently {text.length.toLocaleString()}).
-          </p>
-        )}
-
-        {error && (
-          <p role="alert" className="text-xs text-red-600 dark:text-red-400">{error}</p>
-        )}
-
-        {/* Controls row */}
-        <div className="flex items-center gap-4 flex-wrap">
-          <div className="flex items-center gap-2">
-            <Label className="text-xs text-muted-foreground whitespace-nowrap">Level</Label>
-            <div className="w-28">
-              <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
-                <span>Humanization Level</span>
-                <span className="font-medium tabular-nums">{humanizationLevel}%</span>
-              </div>
-              <Slider
-                min={0}
-                max={100}
-                step={1}
-                value={[humanizationLevel]}
-                onValueChange={(value) => setHumanizationLevel(value[0])}
-                className="w-full"
-              />
+      <section className="container mx-auto max-w-5xl space-y-6 px-4 py-6">
+        <div className="grid gap-4 rounded-xl border border-border bg-card p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,280px)]">
+          <div className="space-y-4">
+            <Segmented label="Tone" value={tone} onChange={setTone} options={TONES} size="sm" />
+            <div className="space-y-1">
+              <Segmented label="Intensity" value={intensity} onChange={setIntensity} options={INTENSITY} size="sm" />
+              <p className="text-[11px] text-muted-foreground">{INTENSITY.find((i) => i.value === intensity)?.hint}.</p>
             </div>
-            <span className="text-xs text-muted-foreground">
-              {humanizationLevel < 34 ? "Light" : humanizationLevel < 67 ? "Medium" : "Heavy"}
-            </span>
           </div>
-          <Select value={tone} onValueChange={setTone}>
-            <SelectTrigger className="h-8 text-xs w-40">
-              <SelectValue placeholder="Select tone" />
-            </SelectTrigger>
-            <SelectContent>
-              {tones.map((t) => (
-                <SelectItem key={t.value} value={t.value}>
-                  <div className="flex flex-col">
-                    <span>{t.label}</span>
-                    <span className="text-xs text-muted-foreground">{t.desc}</span>
-                  </div>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <div className="ml-auto flex items-center gap-1 bg-muted rounded-lg p-0.5">
-            <Button
-              variant={viewMode === "split" ? "default" : "ghost"}
-              size="sm"
-              aria-pressed={viewMode === "split"}
-              onClick={() => setViewMode("split")}
-              className="h-7 text-xs px-2"
-            >
-              <ArrowLeftRight className="h-3 w-3 mr-1" />
-              Side by side
-            </Button>
-            <Button
-              variant={viewMode === "stacked" ? "default" : "ghost"}
-              size="sm"
-              aria-pressed={viewMode === "stacked"}
-              onClick={() => setViewMode("stacked")}
-              className="h-7 text-xs px-2"
-            >
-              Stacked
-            </Button>
-          </div>
+          <KeepTermsField id="humanize-keep" value={keep} onChange={setKeep} />
         </div>
 
-        <div className={viewMode === "split" ? "grid lg:grid-cols-2 gap-4" : "space-y-4"}>
-          {/* LEFT — input */}
-          <div className="space-y-3">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-red-500"></span>
-              <span className="text-xs font-medium text-muted-foreground">Original (AI Text)</span>
-            </div>
+        <ToolNotice failure={failure} path={PATH} onRetry={() => void run()} onDismiss={clearFailure} />
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Pane
+            className="focus-within:border-foreground/25"
+            title={<label htmlFor="humanize-input">Your text</label>}
+            actions={
+              <>
+                <ImportTextButton onText={(t) => setText(t)} disabled={running} />
+                {text ? (
+                  <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setText("")} disabled={running}>
+                    <Trash2 className="mr-1 h-3 w-3" />
+                    Clear
+                  </Button>
+                ) : null}
+              </>
+            }
+            footer={
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <InputStats text={text} cost={cost} remaining={user ? remaining : null} />
+                <div className="flex items-center gap-2">
+                  <ShortcutHint />
+                  <RunButton label="Humanize" runningLabel="Rewriting..." running={running} disabled={!canRun} onClick={() => void run()} />
+                </div>
+              </div>
+            }
+          >
             <Textarea
-              aria-label="AI-generated text to humanize"
-              placeholder="Paste your AI-generated text here to humanize it..."
-              className="min-h-[360px] resize-none rounded-xl border-border bg-background text-base md:text-sm leading-relaxed focus-visible:ring-1 focus-visible:ring-pink-500/30 focus-visible:ring-offset-0"
+              id="humanize-input"
               value={text}
               onChange={(e) => setText(e.target.value)}
+              placeholder="Paste text that sounds stiff or robotic, such as a draft, an email or notes."
+              className="min-h-[340px] resize-y rounded-none border-0 bg-transparent px-3 py-3 text-base leading-relaxed shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:text-[15px]"
             />
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs text-muted-foreground">{text.length} chars</span>
-              <Button
-                onClick={handleHumanize}
-                disabled={isProcessing || !text.trim() || text.length > 50000 || (!!user && calculateRequiredTokens(text) > remainingWords)}
-                className="h-9 px-5 bg-pink-600 hover:bg-pink-700 text-white text-sm font-medium shadow-none"
-              >
-                {isProcessing ? (
-                  <><Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />Processing...</>
-                ) : text.trim() ? (
-                  `Humanize (${calculateRequiredTokens(text)} tokens)`
+          </Pane>
+
+          <Pane
+            title={
+              result ? (
+                <span className="flex flex-wrap items-center gap-x-1.5">
+                  Rewritten
+                  <span className="font-normal text-muted-foreground">
+                    · {toneLabel(result.tone)}, {intensityLabel(result.level).toLowerCase()}
+                  </span>
+                </span>
+              ) : (
+                "Rewritten"
+              )
+            }
+            actions={
+              result ? (
+                <Segmented
+                  label="View"
+                  hideLabel
+                  size="sm"
+                  value={view}
+                  onChange={setView}
+                  options={[
+                    { value: "clean", label: "Clean" },
+                    { value: "changes", label: "Changes" },
+                  ]}
+                />
+              ) : null
+            }
+            footer={
+              result ? (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-muted-foreground">
+                      <span className="tabular-nums text-foreground">{countWords(result.input).toLocaleString()}</span> to{" "}
+                      <span className="tabular-nums text-foreground">{countWords(result.output).toLocaleString()}</span> words ·{" "}
+                      <span className="tabular-nums text-foreground">{changed}%</span> of words changed
+                    </p>
+                    <ResultActions text={result.output} fileName="rewritten" docTitle="Rewritten text" excludeTargets={[PATH]} />
+                  </div>
+                  {result.missingTerms.length ? (
+                    <p className="text-xs text-amber-600 dark:text-amber-400">
+                      Not kept exactly: {result.missingTerms.join(", ")}. Check these in the result.
+                    </p>
+                  ) : null}
+                  {changed === 0 ? (
+                    <p className="text-xs text-muted-foreground">No words changed. Try Balanced or Strong intensity for a bigger rewrite.</p>
+                  ) : null}
+                </div>
+              ) : null
+            }
+          >
+            {result ? (
+              <div className="max-h-[560px] min-h-[340px] overflow-y-auto px-3 py-3 text-base leading-relaxed md:text-[15px]">
+                {view === "changes" ? (
+                  <DiffView before={result.input} after={result.output} ops={ops} className="text-base md:text-[15px]" />
                 ) : (
-                  "Humanize"
+                  <div className="whitespace-pre-wrap break-words">{result.output}</div>
                 )}
-              </Button>
-            </div>
-          </div>
-
-          {/* RIGHT — output */}
-          <div className="space-y-3">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-green-500"></span>
-              <span className="text-xs font-medium text-muted-foreground">Humanized</span>
-            </div>
-            <ResultReveal show={!!humanizedText}>
-              <div className="flex items-center gap-4 px-4 py-2.5 rounded-xl border border-border bg-card text-xs flex-wrap gap-y-1.5">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-muted-foreground">Words changed</span>
-                  <span className="font-semibold text-pink-600 dark:text-pink-400">{changes.percentage}%</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-muted-foreground">Original</span>
-                  <span className="font-semibold tabular-nums">{text.split(/\s+/).filter(Boolean).length} words</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-muted-foreground">Result</span>
-                  <span className="font-semibold tabular-nums">{humanizedText.split(/\s+/).filter(Boolean).length} words</span>
-                </div>
-                <div className="ml-auto flex gap-1.5">
-                  <Button variant="ghost" size="sm" className="h-7 text-xs gap-1" onClick={handleCopy} disabled={isProcessing || !humanizedText}>
-                    {copied ? <><Check className="h-3 w-3" />Copied</> : <><Copy className="h-3 w-3" />Copy</>}
-                  </Button>
-                  <Button variant="ghost" size="sm" className="h-7 text-xs gap-1" onClick={handleDownload} disabled={isProcessing || !humanizedText}>
-                    <Download className="h-3 w-3" />Download
-                  </Button>
-                  <Button
-                    variant="ghost" size="sm" className="h-7 text-xs"
-                    onClick={() => setViewMode(viewMode === "split" ? "stacked" : "split")}
-                  >
-                    {viewMode === "split" ? "Stack" : "Split"}
-                  </Button>
-                </div>
               </div>
-            </ResultReveal>
-            <div className="min-h-[320px] max-h-[480px] overflow-y-auto rounded-xl border border-border bg-card p-4 text-sm leading-relaxed whitespace-pre-wrap">
-              {humanizedText || <span className="text-muted-foreground/40">Humanized text appears here</span>}
-            </div>
-          </div>
+            ) : (
+              <EmptyResult icon={Wand2} busy={running}>
+                {running ? "Rewriting your text..." : "The rewritten text appears here."}
+              </EmptyResult>
+            )}
+          </Pane>
         </div>
-        {/* ── Informational content ── */}
-        <div className="mt-10 pt-8 border-t border-border space-y-8">
 
-          {/* Features row */}
-          <div className="grid sm:grid-cols-3 gap-6">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Wand2 className="h-4 w-4 text-pink-500" />
-                <h3 className="text-sm font-semibold">Six Tone Options</h3>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">Casual, Professional, Academic, Creative, Friendly, or Persuasive — match the humanized output to the context you&apos;re writing for.</p>
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Sliders className="h-4 w-4 text-pink-500" />
-                <h3 className="text-sm font-semibold">Humanization Level</h3>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">A 0–100 slider controls how aggressively the text is rewritten. Lower levels preserve structure; higher levels fully rephrase.</p>
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <BarChart className="h-4 w-4 text-pink-500" />
-                <h3 className="text-sm font-semibold">Change Percentage</h3>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">See exactly what percentage of words were changed so you can calibrate the output without going too far.</p>
-            </div>
-          </div>
-
-          {/* Use cases + Tips */}
-          <div className="grid md:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-border p-5 space-y-3">
-              <h3 className="text-sm font-semibold">Perfect for</h3>
-              <ul className="space-y-2.5">
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-pink-500 shrink-0" />
-                  Making AI-drafted emails, proposals, or reports sound natural before sending
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-pink-500 shrink-0" />
-                  Students humanising AI-assisted study notes to avoid detection
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-pink-500 shrink-0" />
-                  Content creators adjusting AI copy to match their personal brand voice
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-pink-500 shrink-0" />
-                  Marketers ensuring AI-generated ad copy doesn&apos;t sound robotic
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-pink-500 shrink-0" />
-                  Anyone who used AI to draft something but wants it to sound like them
-                </li>
-              </ul>
-            </div>
-            <div className="rounded-xl border border-border p-5 space-y-3">
-              <h3 className="text-sm font-semibold">Tips for best results</h3>
-              <ul className="space-y-2.5">
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-pink-500 font-bold shrink-0">→</span>
-                  Start at level 40–60 — aggressive humanization (80+) can change meaning in unexpected ways.
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-pink-500 font-bold shrink-0">→</span>
-                  Professional tone pairs well with formal reports; Casual works best for social content.
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-pink-500 font-bold shrink-0">→</span>
-                  After humanizing, run the result through the AI Detector to verify the score dropped.
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-pink-500 font-bold shrink-0">→</span>
-                  If the result sounds off, try a different tone with the same level rather than increasing the level.
-                </li>
-              </ul>
-            </div>
-          </div>
-
-        </div>
+        <HowItWorks
+          className="mt-10"
+          steps={[
+            { title: "Add your text", body: "Paste it or import a .docx, .pdf or .txt file. List any terms that must stay exactly as written." },
+            { title: "Choose tone and intensity", body: "Pick the register you need and how much the sentences may change." },
+            { title: "Review every edit", body: "Switch to Changes to see what was reworded, then copy, download or send it on." },
+          ]}
+        />
+        <RelatedTools className="pt-2" slugs={["paraphraser", "grammar-checker", "summarizer"]} />
       </section>
 
       <FAQ items={FAQ_ITEMS} />

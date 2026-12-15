@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react"
 import { ArrowLeft, ArrowRight, Check, CircleSlash, Quote, RotateCcw, RotateCw, X } from "lucide-react"
 
+import { renderInline } from "@/components/study/Markdown"
 import { Segmented } from "@/components/tool-kit/Segmented"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -33,12 +34,12 @@ interface Attempt {
   ids: number[]
   responses: Record<number, Response>
   /** Position in ids (one-at-a-time layout). */
-  current: number
+  position: number
   finished: boolean
   round: number
 }
 
-const newAttempt = (ids: number[], round: number): Attempt => ({ ids, responses: {}, current: 0, finished: false, round })
+const newAttempt = (ids: number[], round: number): Attempt => ({ ids, responses: {}, position: 0, finished: false, round })
 
 const hasValue = (r?: Response) => !!r && r.value !== null && r.value !== ""
 
@@ -69,7 +70,7 @@ export function QuizPlayer({ quiz, onNewQuiz }: { quiz: Quiz; onNewQuiz: () => v
       focusNext.current = false
       headingRef.current?.focus()
     }
-  }, [attempt.current, attempt.finished])
+  }, [attempt.position, attempt.finished])
 
   const setValue = (i: number, value: AnswerValue) =>
     setAttempt((a) => {
@@ -88,7 +89,7 @@ export function QuizPlayer({ quiz, onNewQuiz }: { quiz: Quiz; onNewQuiz: () => v
 
   const goTo = (pos: number) => {
     focusNext.current = true
-    setAttempt((a) => ({ ...a, current: Math.max(0, Math.min(a.ids.length - 1, pos)) }))
+    setAttempt((a) => ({ ...a, position: Math.max(0, Math.min(a.ids.length - 1, pos)) }))
   }
 
   const finish = () => {
@@ -138,7 +139,7 @@ export function QuizPlayer({ quiz, onNewQuiz }: { quiz: Quiz; onNewQuiz: () => v
           value={layout}
           onChange={(v) => {
             setLayout(v)
-            setAttempt((a) => ({ ...a, current: Math.min(a.current, a.ids.length - 1) }))
+            setAttempt((a) => ({ ...a, position: Math.min(a.position, a.ids.length - 1) }))
           }}
           options={[
             { value: "single", label: "One at a time" },
@@ -241,7 +242,7 @@ function SingleView({
   onGoTo: (pos: number) => void
   onFinish: () => void
 }) {
-  const pos = Math.min(attempt.current, attempt.ids.length - 1)
+  const pos = Math.min(attempt.position, attempt.ids.length - 1)
   const qi = attempt.ids[pos]
   const r = attempt.responses[qi]
   const last = pos === attempt.ids.length - 1
@@ -287,7 +288,10 @@ function SingleView({
         isRight={correct(qi)}
         onValue={(v) => onValue(qi, v)}
         onCheck={instant ? () => onCheck(qi) : undefined}
-        onSubmitShort={() => (instant ? (checked ? advance() : onCheck(qi)) : advance())}
+        onSubmitShort={() => {
+          if (!instant || checked) advance()
+          else if (hasValue(r)) onCheck(qi)
+        }}
         onOverride={() => onOverride(qi)}
         headingRef={headingRef}
         hideCheckButton
@@ -371,7 +375,7 @@ function QuestionCard({
         Question {number} of {total} · {TYPE_LABEL[q.type]}
       </p>
       <h3 id={headingId} ref={headingRef} tabIndex={-1} className="mt-2 text-base font-medium leading-snug focus:outline-none sm:text-lg">
-        {q.question}
+        {renderInline(q.question)}
       </h3>
 
       <div className="mt-4">
@@ -411,7 +415,7 @@ function QuestionCard({
                   >
                     {locked && isAnswer ? <Check className="h-3.5 w-3.5" /> : locked && chosen ? <X className="h-3.5 w-3.5" /> : OPTION_LETTERS[j]}
                   </span>
-                  <span className="pt-0.5 leading-snug">{o}</span>
+                  <span className="pt-0.5 leading-snug">{renderInline(o)}</span>
                 </label>
               )
             })}
@@ -504,7 +508,7 @@ function Feedback({
           <span className="font-medium">{correctAnswerText(q)}</span>
         </p>
       ) : null}
-      {q.explanation ? <p className="leading-relaxed text-muted-foreground">{q.explanation}</p> : null}
+      {q.explanation ? <p className="leading-relaxed text-muted-foreground">{renderInline(q.explanation)}</p> : null}
       {q.sourceQuote ? (
         <blockquote className="flex gap-2 border-l-2 border-yellow-500/50 pl-3 text-[13px] italic leading-relaxed text-muted-foreground">
           <Quote className="mt-0.5 h-3 w-3 shrink-0 not-italic opacity-60" aria-hidden="true" />
@@ -635,7 +639,7 @@ function QuizResults({
                 <div className="min-w-0 flex-1 space-y-2">
                   <p className="font-medium leading-snug">
                     <span className="mr-1.5 font-mono text-xs text-muted-foreground">{pos + 1}.</span>
-                    {q.question}
+                    {renderInline(q.question)}
                   </p>
                   <dl className="grid gap-1 text-sm sm:grid-cols-[110px_minmax(0,1fr)]">
                     <dt className="text-muted-foreground">Your answer</dt>
@@ -647,7 +651,7 @@ function QuizResults({
                       </>
                     ) : null}
                   </dl>
-                  {q.explanation ? <p className="text-sm leading-relaxed text-muted-foreground">{q.explanation}</p> : null}
+                  {q.explanation ? <p className="text-sm leading-relaxed text-muted-foreground">{renderInline(q.explanation)}</p> : null}
                   {q.sourceQuote ? (
                     <blockquote className="border-l-2 border-yellow-500/50 pl-3 text-[13px] italic leading-relaxed text-muted-foreground">
                       <span className="sr-only">From your text: </span>

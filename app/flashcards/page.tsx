@@ -159,7 +159,10 @@ export default function FlashcardsPage() {
     if (res.result.cards.length < count) {
       toast({
         title: `Made ${res.result.cards.length} cards`,
-        description: "Your notes supported fewer distinct cards than you asked for.",
+        description:
+          source === "notes"
+            ? "Your notes supported fewer distinct cards than you asked for."
+            : "You can add more cards yourself in Edit cards.",
       })
     }
     requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))

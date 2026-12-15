@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
 const DRAG_TYPE = "application/x-plagiacheck-reorder"
 /** Pressing on these never starts a drag, so text in inputs stays selectable. */
@@ -37,6 +37,19 @@ export function useReorder<T extends { id: string }>({
   const [dragId, setDragId] = useState<string | null>(null)
   const [armedId, setArmedId] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState("")
+
+  // React may move the dragged node while it reorders the list, and some
+  // browsers then skip its dragend. Clear the drag state from the window too.
+  useEffect(() => {
+    if (!dragId) return
+    const end = () => setDragId(null)
+    window.addEventListener("dragend", end, true)
+    window.addEventListener("drop", end, true)
+    return () => {
+      window.removeEventListener("dragend", end, true)
+      window.removeEventListener("drop", end, true)
+    }
+  }, [dragId])
 
   const announce = useCallback(
     (next: T[], id: string) => {

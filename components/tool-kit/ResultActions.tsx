@@ -29,6 +29,8 @@ export const SEND_TARGETS = [
   { href: "/word-counter", label: "Word Counter" },
   { href: "/flashcards", label: "Flashcard Generator" },
   { href: "/quiz-generator", label: "Quiz Generator" },
+  { href: "/essay-outliner", label: "Essay Outliner" },
+  { href: "/concept-explainer", label: "Concept Explainer" },
   { href: "/text-to-speech", label: "Text to Speech" },
 ] as const
 
