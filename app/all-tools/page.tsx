@@ -4,16 +4,16 @@ import { ArrowRight, Sparkles } from "lucide-react"
 import { Nav } from "@/components/nav"
 import { ToolDirectory } from "@/components/all-tools/ToolDirectory"
 import { HeroBackdrop } from "@/components/marketing/primitives"
+import { TOOL_COUNT } from "@/lib/tools-catalog"
 
 export const metadata: Metadata = {
-  title: "All Tools — Plagiacheck",
+  title: "All Tools · Plagiacheck",
   description:
-    "Every Plagiacheck writing tool in one place. Paraphraser, summarizer, AI detector, plagiarism checker, grammar checker, voice and image tools, and PlagiaAI — your AI assistant that runs them all.",
+    "Every Plagiacheck tool in one place: plagiarism checker, paraphraser, summarizer, flashcards, quizzes, citations, PDF to Word, image converter, PDF tools, voice and image tools, and PlagiaAI to run them all.",
   alternates: { canonical: "/all-tools" },
   openGraph: {
-    title: "All Tools — Plagiacheck",
-    description:
-      "Every Plagiacheck writing tool in one place. 15 tools across writing, image, and voice — plus PlagiaAI to chat your way through them.",
+    title: "All Tools · Plagiacheck",
+    description: `${TOOL_COUNT} tools for writing, studying, converting files, images and voice, plus PlagiaAI to chat your way through them.`,
     type: "website",
     url: "/all-tools",
   },
@@ -32,7 +32,8 @@ export default function AllToolsPage() {
             <span className="font-accent font-normal italic tracking-[-0.02em] text-gradient-brand">one account.</span>
           </h1>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground md:text-lg">
-            Writing, image and voice tools that share one token balance.
+            {TOOL_COUNT} tools for writing, studying, converting files, images and voice. The converters and calculators are
+            free; the AI tools share one token balance.
           </p>
 
           <Link
@@ -53,7 +54,8 @@ export default function AllToolsPage() {
         <ToolDirectory />
 
         <p className="mt-14 border-t border-border/60 pt-6 text-sm text-muted-foreground">
-          Writing tools cost about one text token per six characters. Image tools cost one or two image tokens per run.
+          AI writing and study tools cost about one text token per six characters. Image tools cost one or two image
+          tokens per run. Converters, the citation generator, GPA calculator, word counter and text to speech are free.
           Failed runs are refunded.{" "}
           <Link href="/pricing" className="text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground">
             See pricing

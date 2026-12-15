@@ -11,6 +11,7 @@
  * as `skipCostConfirm: true` on subsequent requests.
  */
 
+import { studyTokenCost, type StudyTool } from "@/lib/study/config"
 import type { PlagiaAiToolName } from "./types"
 
 /**
@@ -52,6 +53,18 @@ const TEXT_ARG_FIELD: Partial<Record<PlagiaAiToolName, string>> = {
   generate_infographic: "source_text",
 }
 
+/**
+ * Study tools charge a small minimum (a topic-only run is never free), then
+ * 1 token per 6 chars of the source text. Mirrors studyTokenCost, which the
+ * /api/study-tools route charges with.
+ */
+const STUDY_TOOLS: Partial<Record<PlagiaAiToolName, { tool: StudyTool; textField: string }>> = {
+  make_flashcards: { tool: "flashcards", textField: "notes" },
+  make_quiz: { tool: "quiz", textField: "notes" },
+  outline_essay: { tool: "outline", textField: "notes" },
+  explain_concept: { tool: "explain", textField: "context" },
+}
+
 export interface ToolCostEstimate {
   tokens: number
   currency: "text" | "image"
@@ -78,6 +91,12 @@ export function estimateToolCost(
     // deduction server-side; this number is what the confirm dialog shows.
     const tokens = name === "image_to_text" ? 1 : 2
     return { tokens, currency: "image", requiresConfirm: true }
+  }
+
+  const study = STUDY_TOOLS[name]
+  if (study) {
+    const tokens = studyTokenCost(study.tool, String(args[study.textField] ?? ""))
+    return { tokens, currency: "text", requiresConfirm: tokens > TEXT_TOKEN_CONFIRM_THRESHOLD }
   }
 
   const field = TEXT_ARG_FIELD[name]

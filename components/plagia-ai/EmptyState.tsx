@@ -4,6 +4,9 @@ import { motion, useReducedMotion } from "framer-motion"
 import { ArrowRight, Check, Sparkles } from "lucide-react"
 import Link from "next/link"
 import type { ReactNode } from "react"
+import { ALL_TOOLS } from "@/lib/tools-catalog"
+
+const CHAT_TOOL_COUNT = ALL_TOOLS.filter((t) => t.runsInChat).length
 
 interface EmptyStateProps {
   children?: ReactNode
@@ -48,13 +51,13 @@ export function EmptyState({ children, footer, variant = "app" }: EmptyStateProp
                 <Sparkles className="h-3 w-3" aria-hidden="true" />
                 PlagiaAI
               </span>
-              One chat runs all 15 writing tools
+              One chat runs your writing tools
               <ArrowRight className="h-3 w-3 transition-transform motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
             </Link>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-background/60 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur">
               <Sparkles className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
-              One chat · 15 tools
+              One chat · {CHAT_TOOL_COUNT} tools
             </span>
           )}
         </motion.div>
@@ -85,12 +88,12 @@ export function EmptyState({ children, footer, variant = "app" }: EmptyStateProp
         >
           {marketing ? (
             <>
-              A plagiarism checker, AI detector, paraphraser, summarizer, grammar checker and ten more tools — behind one
+              A plagiarism checker, AI detector, paraphraser, summarizer, grammar checker and more, behind one
               chat. Ask <span className="text-foreground font-medium">PlagiaAI</span> in plain words; it picks the right
               tool and runs it.
             </>
           ) : (
-            <>Describe a task or paste your text — PlagiaAI picks the right writing tool, runs it, and shows the result.</>
+            <>Describe a task or paste your text — PlagiaAI picks the right tool, runs it, and shows the result.</>
           )}
         </motion.p>
 

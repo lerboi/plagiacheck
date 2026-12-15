@@ -2,6 +2,7 @@ import Link from "next/link"
 import { Check, FileText } from "lucide-react"
 import { LogoMark } from "@/components/brand/Logo"
 import { cn } from "@/lib/utils"
+import { TOOL_COUNT } from "@/lib/tools-catalog"
 
 const PERKS = ["1,000 free tokens when you sign up", "No credit card required", "Your text is never used for training"]
 
@@ -41,7 +42,7 @@ export function AuthShowcase({ className }: { className?: string }) {
           <span className="font-accent font-normal italic tracking-[-0.02em] text-gradient-brand">Own it.</span>
         </h2>
         <p className="mt-5 max-w-sm text-[15px] leading-relaxed text-muted-foreground">
-          Fifteen writing, image and voice tools — and PlagiaAI to run them for you.
+          {TOOL_COUNT} tools for writing, studying and converting files, and PlagiaAI to run them for you.
         </p>
 
         {/* Sample result card */}

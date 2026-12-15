@@ -7,10 +7,11 @@ import {
   Pencil,
   Bot,
   FileText,
-  BarChart3,
+  Layers,
   ArrowRight,
   type LucideIcon,
 } from "lucide-react"
+import { TOOL_COUNT } from "@/lib/tools-catalog"
 
 interface ChipDef {
   label: string
@@ -24,7 +25,7 @@ const CHIPS: ChipDef[] = [
   { label: "Paraphrase", icon: Pencil, color: "text-cyan-500", prefill: "Paraphrase this in a formal tone:\n\n" },
   { label: "Detect AI", icon: Bot, color: "text-purple-500", prefill: "Is this text AI-generated?\n\n" },
   { label: "Summarize", icon: FileText, color: "text-green-500", prefill: "Summarize this in 3 bullet points:\n\n" },
-  { label: "Make a chart", icon: BarChart3, color: "text-teal-500", prefill: "Make a bar chart showing " },
+  { label: "Make flashcards", icon: Layers, color: "text-lime-500", prefill: "Make flashcards from these notes:\n\n" },
 ]
 
 interface SuggestionChipBarProps {
@@ -69,7 +70,7 @@ export function SuggestionChipBar({ onChipClick }: SuggestionChipBarProps) {
           href="/all-tools"
           className="group inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-[13px] font-medium text-foreground hover:bg-accent/60 transition-[background-color,transform] duration-150 motion-safe:hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
         >
-          <span>All 15 tools</span>
+          <span>All {TOOL_COUNT} tools</span>
           <ArrowRight className="h-3.5 w-3.5 transition-transform motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
         </Link>
       </motion.div>

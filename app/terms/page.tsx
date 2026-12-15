@@ -4,7 +4,7 @@ import { LegalLayout } from "@/components/legal/LegalLayout"
 export const metadata: Metadata = {
   title: "Terms of Service — Plagiacheck",
   description:
-    "The terms that govern your use of Plagiacheck's writing, image, and voice tools.",
+    "The terms that govern your use of Plagiacheck's writing, study, conversion, image and voice tools.",
 }
 
 export default function Terms() {
@@ -13,7 +13,7 @@ export default function Terms() {
       title="Terms of Service"
       updated="August 2026"
       current="terms"
-      summary="The terms that govern your use of Plagiacheck's writing, image, and voice tools."
+      summary="The terms that govern your use of Plagiacheck's writing, study, conversion, image and voice tools."
     >
         <p>
           Welcome to Plagiacheck (&ldquo;we,&rdquo; &ldquo;our,&rdquo; or &ldquo;us&rdquo;). By using our website and services (the &ldquo;Service&rdquo;), you agree to these Terms of Service (&ldquo;Terms&rdquo;). Please read them carefully before accessing or using our Service.

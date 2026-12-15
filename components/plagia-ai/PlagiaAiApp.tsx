@@ -60,6 +60,7 @@ import { ConversationSidebar } from "@/components/plagia-ai/ConversationSidebar"
 import { EmptyState } from "@/components/plagia-ai/EmptyState"
 import { HeroBackdrop } from "@/components/marketing/primitives"
 import { InlineSvgPreview } from "@/components/plagia-ai/InlineSvgPreview"
+import { isStudyTool, StudyOpenLink, studyResultMarkdown } from "@/components/plagia-ai/StudyResult"
 import { SuggestionChipBar } from "@/components/plagia-ai/SuggestionChipBar"
 import {
   EMPTY_PREFERENCES,
@@ -76,7 +77,7 @@ import {
 } from "@/components/plagia-ai/PreferencesPopover"
 
 const GREETING =
-  "Hi — I'm PlagiaAI. Tell me what you'd like to do and I'll use the right tool: paraphrase, summarize, humanize, check grammar, detect AI, find plagiarism, generate charts, infographics, or thumbnails."
+  "Hi — I'm PlagiaAI. Tell me what you'd like to do and I'll use the right tool: paraphrase, summarize, humanize, check grammar, detect AI, find plagiarism, make flashcards and quizzes, outline essays, explain concepts, or generate charts, infographics and thumbnails."
 
 type ChatItem =
   | { kind: "user"; id: string; content: string }
@@ -170,6 +171,11 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
   const [speechSupported, setSpeechSupported] = useState(false)
   const [recording, setRecording] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // An image is sent with the turn it was attached to, but PlagiaAI often
+  // asks first ("extract the text?") or pauses for the image-token
+  // confirmation. Keep it for the next two turns so the follow-up "yes" or
+  // the Confirm button still has the image; dropped once OCR has run.
+  const carriedImageRef = useRef<{ image: AttachedImage; turnsLeft: number } | null>(null)
   const recognitionRef = useRef<unknown>(null)
 
   // FE-04: "Don't ask again" preference for the cost-confirm gate.
@@ -420,7 +426,9 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
     })
   }
 
-  const MAX_IMAGE_BYTES = 8 * 1024 * 1024 // 8 MB
+  // Photos are shrunk in the browser before sending (see prepareImageForOcr),
+  // so the source file can be large; the request itself stays small.
+  const MAX_IMAGE_BYTES = 40 * 1024 * 1024 // 40 MB
 
   const handleAttachClick = () => {
     setAttachmentError(null)
@@ -431,28 +439,21 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
     const file = e.target.files?.[0]
     e.target.value = "" // allow re-selecting the same file later
     if (!file) return
-    if (!file.type.startsWith("image/")) {
+    const { isImageFile } = await import("@/lib/files/image")
+    if (!isImageFile(file)) {
       setAttachmentError("Only image files can be attached.")
       return
     }
     if (file.size > MAX_IMAGE_BYTES) {
-      setAttachmentError("Image too large (max 8 MB).")
+      setAttachmentError("Image too large (max 40 MB).")
       return
     }
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => {
-          const result = reader.result
-          if (typeof result !== "string") return reject(new Error("Read failed"))
-          // result is data:<mime>;base64,<base64>
-          const comma = result.indexOf(",")
-          resolve(comma >= 0 ? result.slice(comma + 1) : result)
-        }
-        reader.onerror = () => reject(new Error("Read failed"))
-        reader.readAsDataURL(file)
-      })
-      setAttachedImage({ base64, mimeType: file.type, name: file.name })
+      // Downscale and re-encode large photos (and convert HEIC) so the chat
+      // request stays under the hosting body limit.
+      const { prepareImageForOcr } = await import("@/lib/visual/prepare-image")
+      const prepared = await prepareImageForOcr(file)
+      setAttachedImage({ base64: prepared.base64, mimeType: prepared.mimeType, name: file.name })
     } catch (err) {
       setAttachmentError(err instanceof Error ? err.message : "Couldn't read image")
     }
@@ -531,8 +532,8 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
     }
   }
 
-  const toggleToolExpand = (id: string) => {
-    setExpandedTools((prev) => ({ ...prev, [id]: !prev[id] }))
+  const toggleToolExpand = (id: string, expandedByDefault = false) => {
+    setExpandedTools((prev) => ({ ...prev, [id]: !(prev[id] ?? expandedByDefault) }))
   }
 
   const appendItem = (item: ChatItem) => {
@@ -651,8 +652,13 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
         currentAssistantText = ""
       }
 
-      // Capture the attached image so we send it once, then clear from state.
-      const sentImage = attachedImage
+      // Send the freshly attached image, or one carried over from a recent
+      // turn that has not been used for OCR yet.
+      const carried = carriedImageRef.current
+      const sentImage = attachedImage || (carried && carried.turnsLeft > 0 ? carried.image : null)
+      let imageConsumed = false
+      const toolNameById = new Map<string, string>()
+      if (opts?.directDispatch) toolNameById.set(opts.directDispatch.callId, opts.directDispatch.toolName)
       // UX-09: per-turn AbortController so a Stop press cancels the stream.
       const abortController = new AbortController()
       abortRef.current = abortController
@@ -736,6 +742,7 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
                 )
               }
             } else if (event.type === "tool_call") {
+              if (typeof event.id === "string" && typeof event.name === "string") toolNameById.set(event.id, event.name)
               flushAssistant()
               setPendingAssistantId(null)
               // FE-04: morph a pending_confirm card into running when the
@@ -784,6 +791,7 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
                   : prev,
               )
             } else if (event.type === "tool_result") {
+              if (event.ok && toolNameById.get(event.id) === "image_to_text") imageConsumed = true
               // FE-23 — infer the cost currency from whichever remaining-
               // tokens field came back. text and image are mutually
               // exclusive per the dispatcher contract.
@@ -829,8 +837,19 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
 
         flushAssistant()
 
-        // Clear the attached image now that it's been consumed by the round.
+        // Clear the attached image now that it's been sent, but carry it into
+        // the next turns until OCR has actually run on it.
         setAttachedImage(null)
+        if (!sentImage || imageConsumed) {
+          carriedImageRef.current = null
+        } else if (attachedImage) {
+          carriedImageRef.current = { image: attachedImage, turnsLeft: 2 }
+        } else if (carriedImageRef.current) {
+          carriedImageRef.current = {
+            ...carriedImageRef.current,
+            turnsLeft: carriedImageRef.current.turnsLeft - 1,
+          }
+        }
 
         // Auto-save after a successful turn. Read latest state via the setter
         // callback (React state updates here are still batched).
@@ -954,6 +973,7 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
   )
 
   const handleClearConversation = () => {
+    carriedImageRef.current = null
     setItems([])
     setExpandedTools({})
     setLastFailedInput(null)
@@ -1092,6 +1112,7 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
   }
 
   const handleNewChat = () => {
+    carriedImageRef.current = null
     setItems([])
     setExpandedTools({})
     setLastFailedInput(null)
@@ -1108,6 +1129,7 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
   const handleSelectConversation = async (id: string) => {
     if (streaming) return
     if (id === conversationId) return
+    carriedImageRef.current = null
     const c = await loadConversation(id)
     if (!c) {
       toast({
@@ -1211,7 +1233,7 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept="image/*,.heic,.heif"
               hidden
               onChange={handleFileSelected}
             />
@@ -1729,7 +1751,9 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
                       </motion.div>
                     )
                   }
-                  const isExpanded = !!expandedTools[it.id]
+                  // Study results (a deck, a quiz, an outline) are the answer itself, so they start open.
+                  const studyTool = isStudyTool(it.name)
+                  const isExpanded = expandedTools[it.id] ?? studyTool
                   const resultText = renderToolResult(it)
                   const toolLabel = toolDisplayName(it.name)
                   const a11yStatus =
@@ -1849,7 +1873,7 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
                       {(it.status === "done" || it.status === "failed") && (
                         <div className="flex items-start gap-2 text-xs">
                           <button
-                            onClick={() => toggleToolExpand(it.id)}
+                            onClick={() => toggleToolExpand(it.id, studyTool)}
                             className="text-muted-foreground hover:text-foreground shrink-0 mt-0.5"
                             aria-label={isExpanded ? "Collapse tool result" : "Expand tool result"}
                             aria-expanded={isExpanded}
@@ -1883,11 +1907,20 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
                                   {it.tokensUsed === 1 ? "" : "s"}
                                 </div>
                               )}
-                            {isExpanded && resultText && (
+                            {it.status === "done" && studyTool && (
+                              <div className="mt-2 flex flex-wrap gap-2">
+                                <StudyOpenLink name={it.name} payload={it.result} />
+                              </div>
+                            )}
+                            {isExpanded && resultText && studyTool && it.status === "done" ? (
+                              <div className="mt-2 rounded-md border border-border bg-background/50 p-3 text-foreground max-h-[420px] overflow-y-auto">
+                                <AssistantMarkdown content={resultText} />
+                              </div>
+                            ) : isExpanded && resultText ? (
                               <pre className="mt-2 text-xs whitespace-pre-wrap break-words text-foreground bg-background/50 rounded-md p-3 border border-border max-h-[320px] overflow-y-auto">
                                 {resultText}
                               </pre>
-                            )}
+                            ) : null}
                           </div>
                         </div>
                       )}
@@ -2109,7 +2142,7 @@ function renderToolResult(
     case "generate_chart":
     case "generate_thumbnail":
       return typeof data.svg === "string"
-        ? `SVG output (${data.svg.length} chars). View in the standalone tool to render.`
+        ? `${typeof data.title === "string" && data.title ? data.title : "Your image"} is shown above.`
         : null
     case "image_to_text":
       return data.extractedText || null
@@ -2134,5 +2167,10 @@ function renderToolResult(
       }
       return parts.length ? parts.join("\n") : null
     }
+    case "make_flashcards":
+    case "make_quiz":
+    case "outline_essay":
+    case "explain_concept":
+      return studyResultMarkdown(it.name, it.result) || it.resultPreview || null
   }
 }

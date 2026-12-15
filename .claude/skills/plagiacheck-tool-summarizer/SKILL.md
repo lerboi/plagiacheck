@@ -1,62 +1,60 @@
 ---
 name: plagiacheck-tool-summarizer
-description: How the Summarizer tool works — the page at /summarizer, the length percentage slider, the paragraph-vs-bullets format toggle, and the shared /api/ai-tools route with tool="summarize". Use when the user asks about summarization, condensing text, the length controls, or wants to modify anything in the summarizer.
+description: How the Summarizer works. The /summarizer page, POST /api/ai-tools with tool "summarize" (handler lib/writing/server/summarize.ts), the five formats (paragraph, bullets, takeaways, notes, outline), the length slider as a percentage of the input with a word target and one automatic length-correction pass, the optional focus, and the Markdown result used for copy, .docx download and handoff. Use when the user asks about summarizing, TL;DR, study notes, outlines of a text, summary length, focus, or wants to change the summarizer page or prompt.
 ---
 
 # Summarizer
 
-Condenses text to a target length, in paragraph or bullet form.
-
-**Status:** fully working.
+Condenses text to a chosen share of its length in one of five formats.
 
 ## Files
 
 | File | Role |
 |------|------|
-| `app/summarizer/page.tsx` | Tool page UI |
-| `app/api/ai-tools/route.ts` | Shared route — `tool: "summarize"` branch |
+| `app/summarizer/page.tsx` | Page: format, length slider with live word target, focus with presets, input and result panes |
+| `app/api/ai-tools/route.ts` | Shared writing route (auth, 50,000-char cap, tokens, refunds, history); see `plagiacheck-tool-ai-detector` for its error codes |
+| `lib/writing/server/summarize.ts` | Handler: per-format instructions and JSON schemas, shaping into Markdown, length correction |
+| `lib/writing/types.ts` | `SUMMARY_FORMATS`, `SummaryResult`, `SummarySection` |
+| `lib/writing/text-stats.ts` | `countWords`, reading time helpers |
+| `components/writing/LabeledSlider.tsx` | Length slider |
 
-## API contract
+## API
 
 ```
 POST /api/ai-tools
-{
-  "text": "...",
-  "tool": "summarize",
-  "options": {
-    "length": <int 1-100>,   // target length as % of original
-    "format": "paragraph" | "bullets"
-  }
-}
+{ "text": "...", "tool": "summarize",
+  "options": { "format": "notes", "length": 25, "focus": "methods" } }
 ```
 
-Returns:
+| Option | Values | Default |
+|--------|--------|---------|
+| `format` | `paragraph`, `bullets`, `takeaways` (TL;DR + takeaways), `notes` (sections + key terms), `outline` (numbered sections with sub-points) | `paragraph` |
+| `length` | 5-100, percent of the input's words | 50 (the page slider is 5-90, default 25) |
+| `focus` | Up to 120 chars; if the text says little about it, the summary says so | none |
 
-```json
-{
-  "result": {
-    "summary": "<paragraph text or empty>",
-    "bulletPoints": ["...", "..."]   // empty array when format=paragraph
-  },
-  "remainingTokens": <int>,
-  "tokensUsed": <int>
-}
-```
+Target words = `max(min(12, inputWords), round(inputWords * length / 100))`. If the first draft lands under 0.6x or over 1.5x the target (targets of 30+ words), one correction run is made and the closer draft kept; a failed correction keeps the first draft.
 
-Defaults: `length=50`, `format="paragraph"`.
+Response `{ result, remainingTokens, tokensUsed }`, `result`:
 
-## Length targeting (from the prompt)
+| Field | Notes |
+|-------|-------|
+| `format` | |
+| `summary` | Paragraph text, or the TL;DR for takeaways (legacy, PlagiaAI reads it) |
+| `bulletPoints` | Bullets or takeaways (legacy, PlagiaAI reads it) |
+| `tldr?`, `sections?` (`{ heading, items: { text, sub[] }[] }`), `keyTerms?` | Format-specific |
+| `markdown` | The whole summary as light Markdown, used for copy, download and handoff |
+| `wordCount`, `targetWords`, `inputWords`, `lengthPercent`, `focus?` | For the stats line |
 
-- Target ≈ `(length% / 100) × original_word_count`, ±15% tolerance.
-- Hard cap: never exceed 50% of original even if asked.
-- Inputs <50 words always get 1-2 sentences regardless of percentage.
-- For `format=bullets`: 3-7 distinct, complete sentences as separate strings.
+Cost: `ceil(text.length / 6)` regardless of summary length. History metadata `{ format, length, targetWords, words, focus }`.
 
-## Token cost
+## UI
 
-`Math.ceil(text.length / 6)` text tokens. (Cost is based on **input** size, not the smaller summary.)
+- Format via `Segmented` with a hint line, length slider showing "N% of the text, about W words", focus input with presets (main argument, methods, findings, key terms, dates and events, causes and effects).
+- Result renders per format, with a stats line (words vs target, share of the original) and `ResultActions` in Markdown mode (.docx keeps headings and lists).
+- Import file, draft persistence, handoff and Ctrl/Cmd+Enter as on the other writing tools.
+- PlagiaAI's `summarize` tool only offers `paragraph` / `bullets` and maps `length_percent` to `length`.
 
 ## Common edits
 
-- Switching the default format or length: edit the page's `useState` initial values.
-- Tightening the cap: change "Never exceed 50% of the original" in the system prompt.
+- Format wording, bullet ranges and schemas are in `SPECS` in `summarize.ts`; Markdown shaping is in `shape()`.
+- New format: add to `SUMMARY_FORMATS`, a `SPECS` entry, a `shape()` case, and `FORMATS` plus a renderer in the page.

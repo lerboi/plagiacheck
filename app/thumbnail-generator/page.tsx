@@ -1,166 +1,176 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
-import { Nav } from "@/components/nav"
-import { Button } from "@/components/ui/button"
-import { Loader2, ImagePlus, Download, Copy, Maximize, Trash2 } from "lucide-react"
-import { useTokenStore, getAuthHeader } from "@/lib/store"
-import { useRouter } from "next/navigation"
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
+import { ImagePlus, Loader2, RotateCcw, Sparkles, Undo2 } from "lucide-react"
+
 import { FAQ } from "@/components/FAQ"
-import Link from "next/link"
-import { useToast } from "@/hooks/use-toast"
-import { createClientComponentClient } from "@supabase/auth-helpers-nextjs"
-import type { User } from "@supabase/auth-helpers-nextjs"
-import { ToolSignInPrompt } from "@/components/tool-signin-prompt"
+import { Nav } from "@/components/nav"
+import { Segmented } from "@/components/tool-kit/Segmented"
+import { HowItWorks, RelatedTools } from "@/components/tool-kit/ToolExtras"
 import { ToolPageHeader } from "@/components/tool-page-header"
-import { ResultReveal } from "@/components/plagia-ai/ResultReveal"
-import { sanitizeFilename } from "@/lib/utils"
+import { ToolSignInPrompt } from "@/components/tool-signin-prompt"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { ExportActions } from "@/components/visual/ExportActions"
+import { SvgPreview } from "@/components/visual/SvgPreview"
+import { TokenCost, VisualNotice } from "@/components/visual/VisualNotice"
+import { useHandoff } from "@/hooks/use-handoff"
+import {
+  THUMBNAIL_DEFAULT_PALETTE,
+  THUMBNAIL_SIZES,
+  THUMBNAIL_STYLES,
+  normalizeHex,
+  normalizeThumbnailSpec,
+  renderThumbnail,
+  sanitizePalette,
+  type ThumbnailPalette,
+  type ThumbnailSize,
+  type ThumbnailSpec,
+  type ThumbnailStyle,
+} from "@/lib/svg-templates"
+import { postVisual, type VisualFailure } from "@/lib/visual/api"
+import { svgDataUrl } from "@/lib/visual/export"
+import { useImageAccount } from "@/lib/visual/use-image-account"
+import { cn, sanitizeFilename } from "@/lib/utils"
 
-const STYLES = [
-  { value: "modern", label: "Modern" },
-  { value: "minimal", label: "Minimal" },
-  { value: "bold", label: "Bold" },
-  { value: "gradient", label: "Gradient" },
+const PATH = "/thumbnail-generator"
+const COST = 2
+const MAX_CHARS = 500
+
+const SIZE_OPTIONS = (Object.keys(THUMBNAIL_SIZES) as ThumbnailSize[]).map((key) => ({
+  value: key,
+  label: THUMBNAIL_SIZES[key].label,
+  hint: THUMBNAIL_SIZES[key].hint,
+}))
+
+const COLOR_FIELDS: { key: keyof Required<ThumbnailPalette>; label: string }[] = [
+  { key: "from", label: "Main" },
+  { key: "to", label: "Second" },
+  { key: "text", label: "Text" },
+  { key: "accent", label: "Accent" },
 ]
-
-const MAX_INPUT_CHARS = 2000
-
 
 const FAQ_ITEMS = [
   {
-    question: "What size are the thumbnails?",
+    question: "Which sizes can I make?",
     answer:
-      "1200 x 630 pixels, the standard Open Graph size for link previews on social platforms. Because the output is SVG, it also scales cleanly to other sizes.",
+      "Blog / OG at 1200 × 630 for link previews on blogs and social sites, YouTube at 1280 × 720, Square at 1080 × 1080 for Instagram and LinkedIn, and Portrait at 1080 × 1350 for the Instagram feed. You can switch size after generating without paying again.",
   },
   {
-    question: "How are the colors chosen?",
+    question: "How are the styles different?",
     answer:
-      "The AI picks a palette to match the vibe of your topic and the style you select (modern, minimal, bold, or gradient). Regenerate to get a different palette and layout.",
+      "Bold gradient uses a saturated color blend with big type. Minimal is light and quiet with plenty of space. Editorial pairs a serif headline with a color panel, like a magazine. Dark tech puts neon accents on a dark grid. Playful uses bright colors and shapes.",
   },
   {
-    question: "What can I use the thumbnails for?",
+    question: "Can I change the text and colors after it's made?",
     answer:
-      "Blog covers, Open Graph and social share images, and YouTube thumbnails. For YouTube, note its preferred size is 1280 x 720 — the SVG scales, but you may want to crop to 16:9.",
+      "Yes. Edit the title, subtitle, label and all four colors, and switch style or size. The preview updates as you type, and changes are free.",
   },
   {
-    question: "How does generation work under the hood?",
+    question: "Why does a color look slightly different from what I picked?",
     answer:
-      "The AI produces a spec (title, subtitle, palette, vibe) and the cover is rendered deterministically from a template, so the text is always crisp and correctly spelled.",
+      "When a color combination would make the text hard to read, the background is darkened or lightened just enough to keep good contrast.",
   },
   {
-    question: "How much does a thumbnail cost?",
+    question: "Which file should I download?",
     answer:
-      "2 image tokens per generation. Failed generations are refunded automatically.",
+      "PNG at actual size is ready to upload anywhere. JPG is smaller, which helps with upload limits such as YouTube's 2 MB. SVG stays sharp at any size and opens in Figma, Canva and Illustrator if you want to add a photo or logo.",
+  },
+  {
+    question: "How much does it cost?",
+    answer:
+      "Each generation uses 2 image tokens and is refunded automatically if it fails. Editing text and colors, and switching style or size, are free.",
   },
 ]
 
-export default function ThumbnailGenerator() {
+interface ThumbnailResponse {
+  result: { svg: string; title: string; style: string; spec?: ThumbnailSpec }
+  remainingImageTokens?: number
+}
+
+function sampleSpec(text: string): ThumbnailSpec {
+  const title = text.trim().split("\n")[0]?.slice(0, 120) || "Your title goes here"
+  return { title, subtitle: "A short supporting line", vibe: "GUIDE", palette: THUMBNAIL_DEFAULT_PALETTE }
+}
+
+export default function ThumbnailGeneratorPage() {
+  const { user, ready, balance, balanceKnown, syncImageBalance } = useImageAccount()
+
   const [text, setText] = useState("")
-  const [style, setStyle] = useState("modern")
-  const [svgOutput, setSvgOutput] = useState("")
-  const [isProcessing, setIsProcessing] = useState(false)
-  const [needsSignIn, setNeedsSignIn] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const { remainingImageTokens, syncImageBalance } = useTokenStore()
-  const router = useRouter()
-  const { toast } = useToast()
-  const supabase = createClientComponentClient()
-  const [user, setUser] = useState<User | null>(null)
-  const generationRef = useRef(0)
+  const [style, setStyle] = useState<ThumbnailStyle>("gradient")
+  const [size, setSize] = useState<ThumbnailSize>("og")
+  const [spec, setSpec] = useState<ThumbnailSpec | null>(null)
+  const [original, setOriginal] = useState<ThumbnailSpec | null>(null)
+  const [hexDrafts, setHexDrafts] = useState<Partial<Record<keyof ThumbnailPalette, string>>>({})
+  const [running, setRunning] = useState(false)
+  const [failure, setFailure] = useState<VisualFailure | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  const resultRef = useRef<HTMLDivElement>(null)
 
-  const IMAGE_TOKEN_COST = 2
+  useEffect(() => () => abortRef.current?.abort(), [])
 
-  useEffect(() => {
-    const checkSession = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      setUser(session?.user || null)
-    }
-    checkSession()
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user || null)
-    })
-    return () => { authListener.subscription.unsubscribe() }
-  }, [supabase.auth])
+  useHandoff((t) => setText(t.slice(0, MAX_CHARS)))
 
-  const handleGenerate = async () => {
-    if (!user) { setNeedsSignIn(true); return }
-    setNeedsSignIn(false)
-    if (!text.trim()) return
+  const deferredText = useDeferredValue(text)
+  const deferredSpec = useDeferredValue(spec)
+  const svg = useMemo(() => (deferredSpec ? renderThumbnail(deferredSpec, { style, size }) : ""), [deferredSpec, style, size])
+  // Style cards preview the current design, or the typed title before the first run.
+  const cardSpec = useMemo(() => deferredSpec ?? sampleSpec(deferredText), [deferredSpec, deferredText])
+  const styleCards = useMemo(
+    () =>
+      THUMBNAIL_STYLES.map((s) => ({
+        ...s,
+        src: svgDataUrl(renderThumbnail(cardSpec, { style: s.value, size: "og" })),
+      })),
+    [cardSpec],
+  )
 
-    if (IMAGE_TOKEN_COST > remainingImageTokens) {
-      toast({ title: "Not enough image tokens", description: "Purchase image tokens to generate thumbnails.", variant: "destructive" })
-      router.push("/pricing")
+  const palette = sanitizePalette(spec?.palette)
+
+  const generate = async () => {
+    if (running || !text.trim()) return
+    if (!user) {
+      setFailure({ kind: "signin", status: 401, message: "Sign in to use this tool." })
       return
     }
-
-    const generation = ++generationRef.current
-    setIsProcessing(true)
-    setSvgOutput("")
-    setError(null)
-
-    try {
-      const authHeader = await getAuthHeader()
-      const response = await fetch("/api/generate-image", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeader },
-        body: JSON.stringify({ text, tool: "thumbnail", options: { style } }),
-      })
-
-      if (response.status === 401) { router.push("/signin?next=/thumbnail-generator"); return }
-      if (response.status === 402) {
-        toast({ title: "Not enough image tokens", description: "Purchase image tokens to generate thumbnails.", variant: "destructive" })
-        await syncImageBalance()
-        router.push("/pricing")
-        return
-      }
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || "Failed to generate thumbnail")
-      if (generation !== generationRef.current) return
-
-      setSvgOutput(data.result.svg || "")
-      await syncImageBalance(data.remainingImageTokens)
-
-      toast({ title: "Thumbnail Generated", description: `${data.result.style || style} style cover image created`, variant: "success" })
-    } catch (err) {
-      if (generation !== generationRef.current) return
-      const msg = err instanceof Error ? err.message : "Failed to generate"
-      setError(msg)
-      toast({ title: "Error", description: msg, variant: "destructive" })
-    } finally {
-      setIsProcessing(false)
+    setFailure(null)
+    setRunning(true)
+    const controller = new AbortController()
+    abortRef.current = controller
+    const res = await postVisual<ThumbnailResponse>(
+      "/api/generate-image",
+      { text: text.trim(), tool: "thumbnail", options: { style, size } },
+      controller.signal,
+    )
+    setRunning(false)
+    if (!res.ok) {
+      if (res.failure) setFailure(res.failure)
+      if (res.failure?.kind === "tokens") void syncImageBalance(null)
+      return
     }
-  }
-
-  const handleClear = () => {
-    generationRef.current++
-    setText("")
-    setSvgOutput("")
-    setError(null)
-  }
-
-  const handleDownload = () => {
-    if (!svgOutput) return
-    const blob = new Blob([svgOutput], { type: "image/svg+xml" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `${sanitizeFilename(text, "thumbnail")}.svg`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    setTimeout(() => URL.revokeObjectURL(url), 0)
-    toast({ title: "Downloaded!", description: "SVG file saved", variant: "success" })
-  }
-
-  const handleCopySvg = async () => {
-    if (!svgOutput) return
-    try {
-      await navigator.clipboard.writeText(svgOutput)
-      toast({ title: "Copied!", description: "SVG code copied to clipboard", variant: "success" })
-    } catch {
-      toast({ title: "Copy failed", description: "Could not access the clipboard", variant: "destructive" })
+    void syncImageBalance(res.data.remainingImageTokens ?? null)
+    const next = normalizeThumbnailSpec(res.data.result.spec ?? null)
+    if (!next) {
+      setFailure({ kind: "retry", status: 502, message: "The design came back incomplete. Please try again." })
+      return
     }
+    setSpec(next)
+    setOriginal(next)
+    setHexDrafts({})
+    requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))
   }
+
+  const update = (patch: Partial<ThumbnailSpec>) => setSpec((s) => (s ? { ...s, ...patch } : s))
+  const setColor = (key: keyof ThumbnailPalette, value: string) => {
+    const hex = normalizeHex(value)
+    if (!hex) return
+    setSpec((s) => (s ? { ...s, palette: { ...sanitizePalette(s.palette), [key]: hex } } : s))
+  }
+
+  const edited = !!spec && !!original && JSON.stringify(spec) !== JSON.stringify(original)
+  const dims = THUMBNAIL_SIZES[size]
+  const fileName = `${sanitizeFilename(spec?.title, "thumbnail")}-${dims.width}x${dims.height}`
 
   return (
     <div className="min-h-screen bg-background">
@@ -168,178 +178,242 @@ export default function ThumbnailGenerator() {
       <ToolPageHeader
         icon={ImagePlus}
         title="Thumbnail Generator"
-        description="Type your article title or topic and instantly get a professional cover image. Choose from Modern, Minimal, Bold, or Gradient styles. Download as SVG."
-        category="Visual Tools"
-        gradient="from-violet-500/[0.07]"
+        description="Type a title or topic and get a cover image for a blog post, video or social post. Pick a style and size, then fine-tune the text and colors."
+        category="Image & Visual"
         iconColor="text-violet-500"
         iconBg="bg-violet-500/10 border-violet-500/20"
         categoryColor="text-violet-600 dark:text-violet-400"
       />
 
-      <section className="container max-w-2xl mx-auto px-4 py-6 space-y-4">
-        {/* Input card */}
-        <div className="rounded-xl border border-border bg-card p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">Title or Topic</span>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground tabular-nums">{text.length}/{MAX_INPUT_CHARS}</span>
-              <Button variant="ghost" size="sm" onClick={handleClear} disabled={isProcessing} className="h-7 text-xs text-destructive hover:text-destructive">
-                <Trash2 className="h-3.5 w-3.5 mr-1" />
-                Clear
-              </Button>
-            </div>
-          </div>
+      <section className="container mx-auto max-w-5xl space-y-6 px-4 py-6">
+        <div className="space-y-5 rounded-xl border border-border bg-card p-4 sm:p-5">
+          {ready && !user ? <ToolSignInPrompt href={`/signin?next=${encodeURIComponent(PATH)}`} /> : null}
 
-          <input
-            type="text"
-            placeholder="e.g., 'The Future of Artificial Intelligence in Healthcare'"
-            className="w-full h-11 px-3 text-base md:text-sm rounded-lg border border-border bg-transparent outline-none transition-colors focus:border-violet-500 dark:focus:border-violet-400"
-            value={text}
-            maxLength={MAX_INPUT_CHARS}
-            onChange={(e) => setText(e.target.value.slice(0, MAX_INPUT_CHARS))}
-          />
-
-          {/* Style selector */}
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-muted-foreground">Style</label>
-            <div className="flex flex-wrap gap-2">
-              {STYLES.map((s) => (
-                <button
-                  key={s.value}
-                  onClick={() => setStyle(s.value)}
-                  className={`text-xs px-2.5 py-1 rounded-md border transition-colors cursor-pointer ${
-                    style === s.value
-                      ? "bg-violet-500/10 border-violet-500 text-violet-600 dark:text-violet-400"
-                      : "border-border hover:border-violet-400"
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {error && (
-            <p className="text-xs text-destructive">{error}</p>
-          )}
-
-          {!!user && IMAGE_TOKEN_COST > remainingImageTokens && (
-            <p className="text-xs text-amber-600 dark:text-amber-400">
-              Need {IMAGE_TOKEN_COST} image tokens — you have {remainingImageTokens}.{" "}
-              <Link href="/pricing" className="underline font-medium">Get more</Link>
+          <div className="space-y-1.5">
+            <label htmlFor="thumb-text" className="text-xs font-medium text-muted-foreground">
+              Title or topic
+            </label>
+            <Textarea
+              id="thumb-text"
+              value={text}
+              onChange={(e) => setText(e.target.value.slice(0, MAX_CHARS))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault()
+                  void generate()
+                }
+              }}
+              placeholder="10 study habits that actually raise your grades"
+              className="min-h-[76px] resize-y text-base"
+              maxLength={MAX_CHARS}
+            />
+            <p className="flex justify-between gap-2 text-[11px] text-muted-foreground">
+              <span>Type the exact title to keep your wording, or describe the topic and a title is written for you.</span>
+              <span className="shrink-0 tabular-nums">
+                {text.length}/{MAX_CHARS}
+              </span>
             </p>
-          )}
+          </div>
 
-          {needsSignIn && !user && <ToolSignInPrompt href="/signin?next=/thumbnail-generator" />}
+          <div className="space-y-1.5">
+            <div className="text-xs font-medium text-muted-foreground" id="style-label">
+              Style
+            </div>
+            <div role="radiogroup" aria-labelledby="style-label" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+              {styleCards.map((s) => {
+                const active = style === s.value
+                return (
+                  <button
+                    key={s.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setStyle(s.value)}
+                    className={cn(
+                      "group overflow-hidden rounded-lg border text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      active ? "border-foreground/50 ring-1 ring-foreground/30" : "border-border hover:border-foreground/25",
+                    )}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={s.src} alt="" className="block aspect-[1200/630] w-full bg-muted object-cover" />
+                    <span className="block px-2 py-1.5">
+                      <span className="block text-xs font-medium">{s.label}</span>
+                      <span className="block truncate text-[11px] text-muted-foreground">{s.hint}</span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
 
-          <Button
-            className="h-9 px-5 bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium"
-            onClick={handleGenerate}
-            disabled={isProcessing || !text.trim() || (!!user && IMAGE_TOKEN_COST > remainingImageTokens)}
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="space-y-1">
+              <Segmented label="Size" value={size} onChange={setSize} options={SIZE_OPTIONS} size="sm" />
+              <p className="text-[11px] text-muted-foreground">{dims.hint} pixels</p>
+            </div>
+            <div className="space-y-1.5 sm:w-64">
+              <Button className="h-10 w-full" onClick={() => void generate()} disabled={running || !text.trim()}>
+                {running ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                {running ? "Designing..." : spec ? "Generate a new design" : "Generate thumbnail"}
+              </Button>
+              <TokenCost cost={COST} balance={balance} balanceKnown={balanceKnown} signedIn={!!user} />
+            </div>
+          </div>
+        </div>
+
+        <VisualNotice failure={failure} path={PATH} onRetry={() => void generate()} onDismiss={() => setFailure(null)} />
+
+        {running && !spec ? (
+          <div
+            className="flex items-center justify-center rounded-xl border border-dashed border-border bg-card/40"
+            style={{ aspectRatio: `${dims.width} / ${dims.height}`, maxHeight: 520 }}
+            aria-live="polite"
           >
-            {isProcessing ? (
-              <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Generating...</>
-            ) : (
-              <><ImagePlus className="mr-2 h-4 w-4" />Generate Thumbnail ({IMAGE_TOKEN_COST} image tokens)</>
-            )}
-          </Button>
-        </div>
-
-        {/* SVG Output */}
-        <ResultReveal show={!!svgOutput}>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-muted-foreground">Preview · 1200×630</span>
-              <div className="flex gap-1">
-                <Button variant="ghost" size="sm" className="h-6 text-xs px-2 gap-1" onClick={handleCopySvg}><Copy className="h-3 w-3" />SVG</Button>
-                <Button variant="ghost" size="sm" className="h-6 text-xs px-2 gap-1" onClick={handleDownload}><Download className="h-3 w-3" />Download</Button>
-              </div>
-            </div>
-            <div className="rounded-xl border border-border overflow-hidden bg-black" style={{ aspectRatio: "1200/630" }}>
-              <div dangerouslySetInnerHTML={{ __html: svgOutput }} className="w-full h-full [&>svg]:w-full [&>svg]:h-auto" />
-            </div>
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Picking colors and setting the type...
+            </p>
           </div>
-        </ResultReveal>
+        ) : null}
 
-        {/* ── Informational content ── */}
-        <div className="mt-10 pt-8 border-t border-border space-y-8">
+        {spec ? (
+          <div ref={resultRef} className="grid scroll-mt-24 gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+            <div className="min-w-0 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">
+                  <span className="font-medium text-foreground">{THUMBNAIL_STYLES.find((s) => s.value === style)?.label}</span>
+                  {` · ${dims.width} × ${dims.height}`}
+                  {edited ? " · edited" : ""}
+                </p>
+                <div className="flex items-center gap-1">
+                  {edited ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 text-xs"
+                      onClick={() => {
+                        setSpec(original)
+                        setHexDrafts({})
+                      }}
+                    >
+                      <Undo2 className="mr-1 h-3.5 w-3.5" />
+                      Undo edits
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 text-xs"
+                    onClick={() => {
+                      setSpec(null)
+                      setOriginal(null)
+                    }}
+                  >
+                    <RotateCcw className="mr-1 h-3.5 w-3.5" />
+                    Start over
+                  </Button>
+                </div>
+              </div>
+              <div className={cn("mx-auto", size === "portrait" ? "max-w-md" : size === "square" ? "max-w-lg" : "")}>
+                {svg ? <SvgPreview svg={svg} alt={`Thumbnail: ${spec.title}`} busy={running} /> : null}
+              </div>
+              <ExportActions svg={svg} fileName={fileName} jpeg jpegBackground={palette.from} primaryScale={1} />
+            </div>
 
-          {/* Features row */}
-          <div className="grid sm:grid-cols-3 gap-6">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <ImagePlus className="h-4 w-4 text-violet-500" />
-                <h3 className="text-sm font-semibold">Four Distinct Styles</h3>
+            <aside className="space-y-5 lg:sticky lg:top-20 lg:self-start">
+              <div className="space-y-4 rounded-xl border border-border bg-card p-4">
+                <div className="space-y-1.5">
+                  <label htmlFor="thumb-title" className="text-xs font-medium text-muted-foreground">
+                    Title
+                  </label>
+                  <Textarea
+                    id="thumb-title"
+                    value={spec.title}
+                    onChange={(e) => update({ title: e.target.value.slice(0, 120) })}
+                    className="min-h-[64px] resize-y text-sm"
+                    maxLength={120}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="thumb-subtitle" className="text-xs font-medium text-muted-foreground">
+                    Subtitle
+                  </label>
+                  <Input
+                    id="thumb-subtitle"
+                    value={spec.subtitle ?? ""}
+                    onChange={(e) => update({ subtitle: e.target.value })}
+                    maxLength={100}
+                    placeholder="Optional"
+                    className="h-9"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="thumb-label" className="text-xs font-medium text-muted-foreground">
+                    Label
+                  </label>
+                  <Input
+                    id="thumb-label"
+                    value={spec.vibe ?? ""}
+                    onChange={(e) => update({ vibe: e.target.value })}
+                    maxLength={24}
+                    placeholder="Optional, e.g. GUIDE"
+                    className="h-9"
+                  />
+                </div>
               </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">Modern, Minimal, Bold, and Gradient — each produces a visually different cover image suited to different content types and platforms.</p>
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Maximize className="h-4 w-4 text-violet-500" />
-                <h3 className="text-sm font-semibold">Standard 1200×630 Format</h3>
+
+              <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+                <div className="text-xs font-medium text-muted-foreground">Colors</div>
+                <div className="grid grid-cols-2 gap-2">
+                  {COLOR_FIELDS.map(({ key, label }) => (
+                    <div key={key} className="space-y-1">
+                      <label htmlFor={`thumb-color-${key}`} className="text-[11px] text-muted-foreground">
+                        {label}
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          value={palette[key]}
+                          onChange={(e) => {
+                            setColor(key, e.target.value)
+                            setHexDrafts((d) => ({ ...d, [key]: undefined }))
+                          }}
+                          aria-label={`${label} color picker`}
+                          className="h-8 w-8 shrink-0 cursor-pointer rounded-md border border-border bg-transparent p-0.5"
+                        />
+                        <Input
+                          id={`thumb-color-${key}`}
+                          value={hexDrafts[key] ?? palette[key]}
+                          onChange={(e) => {
+                            const v = e.target.value.slice(0, 9)
+                            setHexDrafts((d) => ({ ...d, [key]: v }))
+                            if (/^#?[0-9a-f]{6}$/i.test(v.trim())) setColor(key, v.trim())
+                          }}
+                          onBlur={() => setHexDrafts((d) => ({ ...d, [key]: undefined }))}
+                          spellCheck={false}
+                          className="h-8 px-2 font-mono text-xs"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  If text would be hard to read, the background is adjusted slightly to keep it legible.
+                </p>
               </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">All thumbnails are generated at the standard Open Graph image size — ideal for blog headers, YouTube, LinkedIn, and Twitter cards.</p>
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Download className="h-4 w-4 text-violet-500" />
-                <h3 className="text-sm font-semibold">SVG Export</h3>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">Download the thumbnail as a scalable SVG for use in any design tool, or paste it directly into your content management system.</p>
-            </div>
+            </aside>
           </div>
+        ) : null}
 
-          {/* Use cases + Tips */}
-          <div className="grid md:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-border p-5 space-y-3">
-              <h3 className="text-sm font-semibold">Perfect for</h3>
-              <ul className="space-y-2.5">
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-violet-500 shrink-0" />
-                  Creating blog post featured images without a designer
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-violet-500 shrink-0" />
-                  Generating YouTube video thumbnails from a video title
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-violet-500 shrink-0" />
-                  Making consistent cover images for a newsletter or email series
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-violet-500 shrink-0" />
-                  Producing social media header images for multiple posts quickly
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-violet-500 shrink-0" />
-                  Previewing how a title looks as a visual before committing to a design
-                </li>
-              </ul>
-            </div>
-            <div className="rounded-xl border border-border p-5 space-y-3">
-              <h3 className="text-sm font-semibold">Tips for best results</h3>
-              <ul className="space-y-2.5">
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-violet-500 font-bold shrink-0">→</span>
-                  Keep your title under 6 words for the clearest visual impact — longer titles get compressed and harder to read.
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-violet-500 font-bold shrink-0">→</span>
-                  Modern and Gradient styles work best for tech and business content; Minimal suits editorial and design blogs.
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-violet-500 font-bold shrink-0">→</span>
-                  SVGs can be customised in Figma or Illustrator if you need to change fonts, add a logo, or adjust colours.
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-violet-500 font-bold shrink-0">→</span>
-                  Generate a few variations using different styles for the same title and compare before deciding.
-                </li>
-              </ul>
-            </div>
-          </div>
-
-        </div>
+        <HowItWorks
+          className="mt-10"
+          steps={[
+            { title: "Type a title", body: "Enter the exact title, or describe the topic and let a title be written for you." },
+            { title: "Pick a look", body: "Choose one of five styles and the size for your platform. Switch freely afterwards." },
+            { title: "Tweak and download", body: "Edit the text and colors, then save a PNG, JPG or SVG." },
+          ]}
+        />
+        <RelatedTools className="pt-2" title="More visual tools" slugs={["infographic-generator", "chart-generator", "image-converter"]} />
       </section>
 
       <FAQ items={FAQ_ITEMS} />

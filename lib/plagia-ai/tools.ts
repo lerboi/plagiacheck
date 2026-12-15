@@ -10,7 +10,7 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
   {
     name: "paraphrase",
     description:
-      "Rewrite text in different words while preserving meaning. Use when the user wants the same content phrased differently, more formal, more casual, simpler, or more academic. Examples: \"rewrite this paragraph\", \"reword this\", \"make this more formal\", \"academic version of this sentence\", \"say this differently\". Do NOT use when the user says their text 'sounds like AI' or wants to evade AI detectors — that's `humanize`. Costs text tokens.",
+      "Rewrite text in different words while preserving meaning. Use when the user wants the same content phrased differently, more formal, more casual, simpler, or more academic. Examples: \"rewrite this paragraph\", \"reword this\", \"make this more formal\", \"academic version of this sentence\", \"say this differently\". Do NOT use when the user says their text 'sounds like AI' or reads robotic — that's `humanize`. Costs text tokens.",
     parameters: {
       type: "object",
       properties: {
@@ -59,7 +59,7 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
   {
     name: "humanize",
     description:
-      "Rewrite AI-generated text to sound more human and less robotic. Use ONLY when the user explicitly indicates their text was AI-written or sounds AI-generated. Examples: \"this sounds like AI, fix it\", \"make this sound human\", \"remove AI tells from this text\", \"help me pass an AI detector\", \"my GPT-written essay needs to sound natural\". Do NOT use for general rewriting (use `paraphrase`) or just making text more formal (use `paraphrase` with mode='formal'). Costs text tokens.",
+      "Rewrite AI-generated text to sound more human and less robotic. Use ONLY when the user explicitly indicates their text was AI-written or sounds AI-generated. Examples: \"this sounds like AI, fix it\", \"make this sound human\", \"remove AI tells from this text\", \"my GPT-written essay needs to sound natural\". Do NOT use for general rewriting (use `paraphrase`) or just making text more formal (use `paraphrase` with mode='formal'). Costs text tokens.",
     parameters: {
       type: "object",
       properties: {
@@ -69,7 +69,7 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
         },
         tone: {
           type: "string",
-          enum: ["casual", "professional", "academic", "creative", "friendly"],
+          enum: ["casual", "professional", "academic", "creative", "friendly", "persuasive"],
           description: "The target tone of the humanized output.",
         },
         level: {
@@ -131,7 +131,7 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
   {
     name: "generate_infographic",
     description:
-      "Generate a deterministic SVG infographic from source content (title, intro, key stats, sections, conclusion are extracted automatically). Examples: \"turn this article into an infographic\", \"make a visual summary of this essay\", \"infographic of these stats\". For data charts use `generate_chart`; for a single cover image use `generate_thumbnail`. Costs image tokens (paid currency, separate from text tokens) — ask the user to confirm before the first image-token call of the conversation.",
+      "Generate a deterministic SVG infographic from source content (title, intro, key stats, sections, conclusion are extracted automatically). Examples: \"turn this article into an infographic\", \"make a visual summary of this essay\", \"infographic of these stats\". For data charts use `generate_chart`; for a single cover image use `generate_thumbnail`. Costs image tokens (paid currency, separate from text tokens). The app shows the user a cost confirmation before it runs, so call it directly once the request is clear.",
     parameters: {
       type: "object",
       properties: {
@@ -147,7 +147,7 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
   {
     name: "generate_chart",
     description:
-      "Generate an SVG chart, diagram, or visualization. Supports bar, line, pie, flowchart, mindmap, timeline, and comparison types — 'auto-detect' picks the best fit. Examples: \"bar chart of Q1-Q4 sales\", \"flowchart of the signup process\", \"mind map of productivity habits\", \"timeline of the moon landings\", \"compare React vs Vue vs Svelte\", \"pie chart of survey results\". Costs image tokens — ask the user to confirm before the first image-token call of the conversation.",
+      "Generate an SVG chart, diagram, or visualization. Supports bar, line, pie, flowchart, mindmap, timeline, and comparison types — 'auto-detect' picks the best fit. Examples: \"bar chart of Q1-Q4 sales\", \"flowchart of the signup process\", \"mind map of productivity habits\", \"timeline of the moon landings\", \"compare React vs Vue vs Svelte\", \"pie chart of survey results\". Costs image tokens. The app shows the user a cost confirmation before it runs, so call it directly once the request is clear.",
     parameters: {
       type: "object",
       properties: {
@@ -225,7 +225,7 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
   {
     name: "generate_thumbnail",
     description:
-      "Generate a 1200x630 SVG thumbnail / cover image with a title and styled gradient background. Examples: \"YouTube thumbnail for my new video about X\", \"blog header image titled X\", \"OG / social preview for my post\", \"cover image for this article\". Costs image tokens — ask the user to confirm before the first image-token call of the conversation.",
+      "Generate a thumbnail / cover image with a title, in one of five styles and four sizes (blog/OG 1200x630, YouTube 1280x720, square 1080x1080, portrait 1080x1350). Examples: \"YouTube thumbnail for my new video about X\", \"blog header image titled X\", \"OG / social preview for my post\", \"cover image for this article\". Costs image tokens. The app shows the user a cost confirmation before it runs, so call it directly once the request is clear.",
     parameters: {
       type: "object",
       properties: {
@@ -235,11 +235,149 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
         },
         style: {
           type: "string",
-          enum: ["modern", "minimal", "bold", "gradient"],
-          description: "Visual style of the thumbnail. Default 'modern'.",
+          enum: ["gradient", "minimal", "editorial", "tech", "playful"],
+          description: "Visual style: gradient (bold, saturated), minimal (light, quiet), editorial (serif, magazine), tech (dark with neon), playful (bright shapes). Default 'gradient'.",
+        },
+        size: {
+          type: "string",
+          enum: ["og", "youtube", "square", "portrait"],
+          description: "Output size. Use 'youtube' for YouTube thumbnails, 'square' for Instagram posts, 'portrait' for Instagram portrait or Pinterest, otherwise 'og' (blog header / social preview). Default 'og'.",
         },
       },
       required: ["title", "style"],
+    },
+  },
+  {
+    name: "make_flashcards",
+    description:
+      "Make a deck of study flashcards from the user's notes, or from a topic when there are no notes. Examples: \"make flashcards from these notes\", \"flashcards on the Krebs cycle\", \"turn this chapter into revision cards\", \"cloze cards for these definitions\". The user can open the deck in the Flashcards tool to study it. Costs text tokens (a small minimum for a topic).",
+    parameters: {
+      type: "object",
+      properties: {
+        notes: {
+          type: "string",
+          description: "The user's notes or source text, copied exactly. Leave empty when the user only named a topic.",
+        },
+        topic: {
+          type: "string",
+          description: "The topic, when there are no notes (e.g. 'Causes of World War I, high school history'). Can also narrow the focus of the notes.",
+        },
+        count: {
+          type: "integer",
+          minimum: 5,
+          maximum: 40,
+          description: "Number of cards. Default 15 unless the user asks for a number.",
+        },
+        style: {
+          type: "string",
+          enum: ["qa", "term", "cloze"],
+          description: "'qa' = question and answer (default). 'term' = term on the front, definition on the back. 'cloze' = fill in the blank.",
+        },
+        difficulty: {
+          type: "string",
+          enum: ["easy", "medium", "hard"],
+          description: "Default 'medium'.",
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "make_quiz",
+    description:
+      "Make a practice quiz with an answer key and explanations from the user's notes, or from a topic. Examples: \"quiz me on this\", \"make 10 multiple choice questions from my notes\", \"practice test on photosynthesis\", \"true or false questions about the French Revolution\". The user can take it interactively in the Quiz Generator. Costs text tokens (a small minimum for a topic).",
+    parameters: {
+      type: "object",
+      properties: {
+        notes: {
+          type: "string",
+          description: "The user's notes or source text, copied exactly. Leave empty when the user only named a topic.",
+        },
+        topic: {
+          type: "string",
+          description: "The topic, when there are no notes.",
+        },
+        count: {
+          type: "integer",
+          minimum: 3,
+          maximum: 25,
+          description: "Number of questions. Default 10 unless the user asks for a number.",
+        },
+        types: {
+          type: "array",
+          items: { type: "string", enum: ["mcq", "truefalse", "short"] },
+          description: "Question types: 'mcq' multiple choice, 'truefalse', 'short' short answer. Default ['mcq', 'truefalse'].",
+        },
+        difficulty: {
+          type: "string",
+          enum: ["easy", "medium", "hard"],
+          description: "Default 'medium'.",
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "outline_essay",
+    description:
+      "Plan an essay: a working title, a thesis, sections with points, evidence to find and a word budget per section, a counterargument and research questions. Examples: \"outline an essay on social media and teen mental health\", \"help me plan my argumentative essay\", \"structure for a 2000 word compare and contrast essay\". It plans; it does not write the essay. Costs text tokens (a small minimum).",
+    parameters: {
+      type: "object",
+      properties: {
+        prompt: {
+          type: "string",
+          description: "The essay question, prompt or topic. Required.",
+        },
+        notes: {
+          type: "string",
+          description: "Optional notes, sources or a rubric the user pasted, copied exactly.",
+        },
+        essay_type: {
+          type: "string",
+          enum: ["argumentative", "expository", "compare", "persuasive", "narrative", "research"],
+          description: "Default 'argumentative'. Use 'compare' for compare and contrast.",
+        },
+        word_count: {
+          type: "integer",
+          minimum: 300,
+          maximum: 10000,
+          description: "Target essay length in words. Default 1500.",
+        },
+        level: {
+          type: "string",
+          enum: ["high-school", "undergraduate", "postgraduate"],
+          description: "Default 'undergraduate'.",
+        },
+      },
+      required: ["prompt"],
+    },
+  },
+  {
+    name: "explain_concept",
+    description:
+      "Explain a concept clearly at the user's level, with an analogy, a worked example, key terms, common misconceptions and check-your-understanding questions. Examples: \"explain eigenvectors simply\", \"what is opportunity cost?\", \"ELI5 how vaccines work\", \"help me understand this paragraph from my textbook\". Costs text tokens (a small minimum).",
+    parameters: {
+      type: "object",
+      properties: {
+        concept: {
+          type: "string",
+          description: "The concept or question to explain. Required.",
+        },
+        level: {
+          type: "string",
+          enum: ["simple", "student", "expert"],
+          description: "'simple' = like I'm 12, no jargon. 'student' = high school or first-year university (default). 'expert' = precise, technical.",
+        },
+        subject: {
+          type: "string",
+          description: "Optional subject or course, e.g. 'A-level Economics'.",
+        },
+        context: {
+          type: "string",
+          description: "Optional text the user pasted (a textbook passage, lecture slide) to explain in context, copied exactly.",
+        },
+      },
+      required: ["concept"],
     },
   },
 ]
@@ -261,7 +399,7 @@ export function summarizeArgs(name: PlagiaAiToolName, args: Record<string, unkno
     case "generate_chart":
       return `Type: ${String(args.chart_type || "auto-detect")}`
     case "generate_thumbnail":
-      return `Style: ${String(args.style || "modern")}`
+      return `Style: ${String(args.style || "gradient")}${args.size ? ` · ${String(args.size)}` : ""}`
     case "image_to_text":
       return "Extract text from attached image"
     case "voice_to_essay": {
@@ -272,7 +410,24 @@ export function summarizeArgs(name: PlagiaAiToolName, args: Record<string, unkno
       const len = String(args.transcript || "").length
       return `${len} chars of transcript`
     }
+    case "make_flashcards":
+    case "make_quiz": {
+      const notes = String(args.notes || "").trim()
+      const unit = name === "make_flashcards" ? "cards" : "questions"
+      const count = typeof args.count === "number" ? args.count : name === "make_flashcards" ? 15 : 10
+      const from = notes ? `from ${notes.length.toLocaleString("en-US")} chars of notes` : clip(String(args.topic || ""), 50)
+      return `${count} ${unit} · ${from}`
+    }
+    case "outline_essay":
+      return `${String(args.essay_type || "argumentative")} · ${Number(args.word_count) || 1500} words · ${clip(String(args.prompt || ""), 40)}`
+    case "explain_concept":
+      return `${String(args.level || "student")} level · ${clip(String(args.concept || ""), 50)}`
   }
+}
+
+function clip(s: string, max: number): string {
+  const t = s.trim()
+  return t.length > max ? `${t.slice(0, max)}...` : t
 }
 
 export function toolDisplayName(name: PlagiaAiToolName): string {
@@ -301,5 +456,13 @@ export function toolDisplayName(name: PlagiaAiToolName): string {
       return "Voice to Essay"
     case "audio_summarize":
       return "Audio Summarizer"
+    case "make_flashcards":
+      return "Flashcard Generator"
+    case "make_quiz":
+      return "Quiz Generator"
+    case "outline_essay":
+      return "Essay Outliner"
+    case "explain_concept":
+      return "Concept Explainer"
   }
 }

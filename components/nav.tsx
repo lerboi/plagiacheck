@@ -25,6 +25,7 @@ import { ThemeToggle, ThemeMenuRow } from "./theme-toggle"
 import { ProfileDropdown } from "@/components/Profile/ProfileDropdown"
 import { Logo } from "@/components/brand/Logo"
 import { TOOL_CATEGORIES, TOOL_COUNT, type CatalogCategory } from "@/lib/tools-catalog"
+import { ToolsMegaMenu } from "@/components/ToolsMegaMenu"
 
 export function Nav() {
   const { remainingWords, remainingImageTokens, guestTokens, fetchRemainingWords, fetchImageTokens, clearTokens } = useTokenStore()
@@ -270,74 +271,7 @@ export function Nav() {
             transition={{ duration: 0.16, ease: "easeOut" }}
             className="hidden lg:block absolute inset-x-0 top-full border-b border-border/70 bg-popover shadow-[0_24px_48px_-24px_hsl(var(--foreground)/0.25)]"
           >
-            <div className="mx-auto max-w-6xl px-6 py-6 grid grid-cols-[1.05fr_1fr_1fr_1fr] gap-6">
-              {/* Featured: PlagiaAI */}
-              <Link
-                href="/"
-                onClick={() => setIsToolsOpen(false)}
-                className="group flex flex-col justify-between rounded-xl border border-border bg-muted/40 p-5 transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              >
-                <div>
-                  <Sparkles className="h-4 w-4 text-brand" />
-                  <p className="mt-4 text-[15px] font-semibold tracking-tight">PlagiaAI</p>
-                  <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-                    Describe the job in plain words. PlagiaAI picks the right tool, runs it, and explains the result.
-                  </p>
-                </div>
-                <span className="mt-5 inline-flex items-center gap-1 text-[13px] font-medium text-foreground">
-                  Open the chat
-                  <ArrowRight className="h-3.5 w-3.5 transition-transform motion-safe:group-hover:translate-x-0.5" />
-                </span>
-              </Link>
-
-              {toolCategories.map((category) => (
-                <div key={category.label} className="min-w-0">
-                  <p className="mb-2 px-2 text-[12px] font-medium text-muted-foreground">
-                    {category.label}
-                  </p>
-                  <div className="space-y-0.5">
-                    {category.tools.map((tool) => (
-                      <Link
-                        key={tool.name}
-                        href={tool.href}
-                        onClick={() => setIsToolsOpen(false)}
-                        className={`group flex items-start gap-2.5 rounded-lg px-2 py-[7px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
-                          pathname === tool.href ? "bg-accent" : "hover:bg-accent/70"
-                        }`}
-                      >
-                        <span className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border/60 ${tool.bgColor} transition-transform motion-safe:group-hover:scale-105`}>
-                          <tool.icon className={`h-3.5 w-3.5 ${tool.color}`} />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="flex items-center gap-1.5">
-                            <span className="truncate text-[13.5px] font-medium leading-5">{tool.name}</span>
-                            {tool.isFree && <MenuBadge tone="free">Free</MenuBadge>}
-                          </span>
-                          <span className="block truncate text-[12px] leading-4 text-muted-foreground">{tool.short}</span>
-                        </span>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="border-t border-border/60">
-              <div className="mx-auto max-w-6xl px-6 py-3 flex items-center justify-between text-[12.5px] text-muted-foreground">
-                <span className="inline-flex items-center gap-2">
-                  <ImageIcon className="h-3.5 w-3.5 text-rose-500" />
-                  Image &amp; visual tools use image tokens. Word Counter and Text to Speech are free.
-                </span>
-                <Link
-                  href="/all-tools"
-                  onClick={() => setIsToolsOpen(false)}
-                  className="group inline-flex items-center gap-1 font-medium text-foreground hover:underline underline-offset-4"
-                >
-                  <LayoutGrid className="h-3.5 w-3.5" />
-                  Browse all tools
-                  <ChevronRight className="h-3.5 w-3.5 transition-transform motion-safe:group-hover:translate-x-0.5" />
-                </Link>
-              </div>
-            </div>
+            <ToolsMegaMenu pathname={pathname} onNavigate={() => setIsToolsOpen(false)} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -427,6 +361,7 @@ export function Nav() {
                           >
                             <tool.icon className={`h-4 w-4 shrink-0 ${tool.color}`} />
                             <span className="text-sm truncate">{tool.name}</span>
+                            {tool.isNew && <MenuBadge tone="new">New</MenuBadge>}
                             {tool.isFree && <MenuBadge tone="free">Free</MenuBadge>}
                             {tool.usesImageTokens && <MenuBadge tone="img">Img</MenuBadge>}
                           </Link>
@@ -563,13 +498,15 @@ function TokenBadge({ user, remainingWords, remainingImageTokens, guestTokens: _
   )
 }
 
-function MenuBadge({ tone, children }: { tone: "free" | "img"; children: ReactNode }) {
+function MenuBadge({ tone, children }: { tone: "free" | "img" | "new"; children: ReactNode }) {
   return (
     <span
       className={`shrink-0 rounded-full px-1.5 py-[3px] font-mono text-[9px] font-semibold uppercase leading-none tracking-wider ${
         tone === "free"
           ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-          : "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+          : tone === "new"
+            ? "bg-sky-500/15 text-sky-600 dark:text-sky-400"
+            : "bg-rose-500/15 text-rose-600 dark:text-rose-400"
       }`}
     >
       {children}

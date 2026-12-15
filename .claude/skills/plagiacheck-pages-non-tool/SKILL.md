@@ -1,84 +1,63 @@
 ---
 name: plagiacheck-pages-non-tool
-description: The non-tool pages in Plagiacheck — /pricing, /billing, /history, /signin, /forgot-password, /reset-password, /privacy, /terms, plus the api/billing-data and api/billing-portal routes. Use when the user asks about the pricing page, billing dashboard, history dashboard, sign in, password reset, privacy, terms, or any page that isn't one of the 15 tools.
+description: The non-tool pages in Plagiacheck. The home page / (PlagiaAI chat plus marketing sections; /plagia-ai redirects there), /all-tools directory, /pricing (locked plans and priceIds, editable UI), /billing with /api/billing-data and /api/billing-portal, /history, /signin, /forgot-password, /reset-password, /privacy, /terms, the 404 and error pages, sitemap.ts and robots.ts. Use when the user asks about the home page, the tools directory, pricing page, billing dashboard, history dashboard, sign in or password reset, legal pages, 404, SEO sitemap, or any page that is not one of the 28 tools.
 ---
 
 # Plagiacheck Non-Tool Pages
 
-Everything that isn't a tool page lives here. Tool pages → see the per-tool skills.
+Tool pages are covered by the per-tool and per-category skills.
+
+## `/` home (`app/page.tsx`)
+
+Renders `PlagiaAiApp` (the PlagiaAI chat that runs the 16 `runsInChat` tools for the user; the empty state's "One chat · 16 tools" is counted from the catalog, and the suggestion chips in `SuggestionChipBar.tsx` include "Make flashcards") with a marketing footer: `FeatureBento`, `HowItWorks`, `PrivacyBand`, FAQ (`HOME_FAQ`, narrow) and `ClosingCta`. `/plagia-ai` is a server redirect to `/`. See `plagiacheck-overview` for how PlagiaAI dispatches tools.
+
+## `/all-tools` (`app/all-tools/page.tsx`)
+
+Hero with `TOOL_COUNT`, a PlagiaAI prompt link, and `components/all-tools/ToolDirectory.tsx` (search and category filter over the catalog; `IMAGE_COST` is a display mirror of the server image costs). Footer note summarises costs. Fully catalog-driven.
 
 ## `/pricing` (`app/pricing/page.tsx`)
 
-The plans + custom slider. **Pricing tiers and Stripe `priceId` values are restricted** — see `plagiacheck-payments`.
-
-### Subscription plans (locked)
+**Pricing tiers and Stripe `priceId` values are restricted**; see `plagiacheck-payments`.
 
 | Plan | Monthly | Yearly | priceId |
 |------|---------|--------|---------|
-| Free | $0 | — | (no priceId) |
+| Free | $0 | n/a | none |
 | Plus | $9.99 | $119 | `price_1QrlQ3AJsVayTGRcMsOQu8Gy` |
 | Premium | $29.99 | $239 | `price_1S4ntlAJsVayTGRcEL6YUGdf` |
 
-Clicking a paid plan → `/api/create-checkout-session?priceId=...&planName=...` (Stripe Checkout, subscription mode). Logged-out users get redirected to `/signin?tab=register` first.
-
-### Custom plan slider
-
-`components/PricingPage/CustomPlanSlider.tsx` lets users buy arbitrary token amounts. The page calls `/api/paymentstuff/create-prompt-payment-a` for one-time text tokens, or `/api/paymentstuff/create-packages-payment-a` for image-token packages (`200Image`, `1000Image`).
-
-### Restricted vs free to edit
-
-- **Free to edit:** the visual layout, copy, animations, tier card design.
-- **Locked:** the `priceId` strings, the price/plan values, the `handleGetStarted` click handler's actual checkout call.
+- Paid plan click goes to `/api/create-checkout-session?priceId=...&planName=...`; signed-out users go to `/signin?tab=register` first.
+- `components/PricingPage/CustomPlanSlider.tsx` buys custom text-token amounts and image-token packages through the restricted payment routes.
+- `TokenPrimer` explains the two token types; copy uses `TOOL_COUNT` ("All N tools on every plan").
+- **Free to edit:** layout, copy, animations, card design. **Locked:** `priceId` strings, prices and plan values, and the checkout call in `handleGetStarted`.
 
 ## `/billing` (`app/billing/page.tsx`)
 
-User's payment dashboard. Reads from two safe-to-edit routes:
+Signed-out users see a sign-in link (`/signin?next=/billing`). Uses two editable routes, both Bearer-authenticated via `getUserFromRequest`:
 
 | Route | Returns |
 |-------|---------|
-| `GET /api/billing-data` | Current `Payment` history + active `Package` status |
-| `GET /api/billing-portal` | A Stripe Customer Portal URL for managing the subscription |
+| `GET /api/billing-data` | Payments, package status and profile data |
+| `POST /api/billing-portal` | `{ url }` of a Stripe Customer Portal session for the user's `stripe_customer_id` |
 
-The "Manage Subscription" button opens the portal URL in a new tab. The page also shows payment history with status badges from `components/Billing/Badge.tsx` (paid/past-due/canceled).
+"Manage subscription" navigates to the portal URL in the same tab. Status badges come from `components/Billing/Badge.tsx`.
 
 ## `/history` (`app/history/page.tsx`)
 
-Tool usage history. Fetches from `tool_history` (via Supabase client). Search by input/output, filter by tool, paginate. See `plagiacheck-history` for the schema.
+Signed-in only (redirects to `/signin?next=/history`). Filter by tool, search previews, 20 per page, delete entries, multi-part transcription runs grouped. See `plagiacheck-history`.
 
-## `/signin` (`app/signin/page.tsx`)
+## Auth pages (see `plagiacheck-auth`)
 
-Tabbed UI: sign in (`tab=login`) or sign up (`tab=register`). Honors `?next=...` query param to redirect after auth. Uses Supabase Auth — see `plagiacheck-auth`.
+- `/signin`: tabs sign in / register (`?tab=register`), `?next=` honoured only for same-site paths (must start with `/`, not `//`), `AuthShowcase` brand panel, "already registered" detection on sign-up, email confirmation message. The `user_profiles` row (1,000 tokens by column default) is not created by this page; verify the database side before relying on it.
+- `/forgot-password`: `resetPasswordForEmail` with `redirectTo` = `<origin>/reset-password`.
+- `/reset-password`: waits for a `PASSWORD_RECOVERY` session from the email link, then `updateUser({ password })` and redirects to `/signin`.
 
-After successful sign-up, the page (or a Supabase trigger — verify before assuming) creates a `user_profiles` row with the default 1000 tokens.
+## Legal
 
-There's a "Forgot password?" link → `/forgot-password`.
+`/privacy` and `/terms` are static JSX inside `components/legal/LegalLayout.tsx` (with `LegalToc`). Edit the text directly.
 
-## `/forgot-password` (`app/forgot-password/page.tsx`)
+## Other
 
-Single email input → `supabase.auth.resetPasswordForEmail(email, { redirectTo: '/reset-password' })`. Shows a success toast either way (no enumeration).
-
-## `/reset-password` (`app/reset-password/page.tsx`)
-
-Reached via the email link. Captures the new password and calls `supabase.auth.updateUser({ password })`. Redirects to `/signin` on success.
-
-## `/privacy` (`app/privacy/page.tsx`)
-
-Static privacy policy markup. Pure JSX — edit the text directly. No CMS.
-
-## `/terms` (`app/terms/page.tsx`)
-
-Static terms of service. Same — edit the JSX.
-
-## Subscription success redirect
-
-`app/api/subscription-success/page.tsx` — the post-Stripe-checkout landing for subscriptions. Shows a success message and the new plan; not a tool, but worth knowing it exists.
-
-## `app/api/custom-success/page.tsx`
-
-The post-checkout landing for one-time custom token purchases. Reads tokens from the URL params and confirms the allocation.
-
-## Common edits
-
-- **Pricing redesign:** all visual changes in `app/pricing/page.tsx`. Don't touch `priceId` strings or the actual prices without user direction.
-- **Adding a payment-history filter:** read-only against `Payment` — touch `app/api/billing-data/route.ts` (safe to edit) or filter client-side in `app/billing/page.tsx`.
-- **Static page (privacy/terms) updates:** edit the JSX directly. They're not behind a CMS.
+- `app/not-found.tsx`: 404 with links home and to `/all-tools`, plus popular tools from the catalog.
+- `app/error.tsx`: error boundary.
+- `app/sitemap.ts`: `/`, every catalog tool href, `/all-tools`, `/pricing`, `/privacy`, `/terms`. `app/robots.ts` disallows `/api/`.
+- Post-checkout landings `app/api/subscription-success/page.tsx` and `app/api/custom-success/page.tsx` are pages that happen to live under `app/api`; see `plagiacheck-payments`.

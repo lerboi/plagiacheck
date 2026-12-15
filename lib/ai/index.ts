@@ -17,5 +17,10 @@ export type {
   AiTurn,
   GenerateOptions,
   GenerateWithToolsOptions,
+  MediaPart,
+  SearchOptions,
+  SearchResult,
+  SearchSource,
   ToolsResult,
 } from "./types"
+export { AiOutputError, generateJson } from "./json"

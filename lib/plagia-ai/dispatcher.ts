@@ -348,7 +348,7 @@ export async function dispatchTool(
       const r = await callJsonRoute(`${ctx.origin}/api/generate-image`, {
         text: args.title,
         tool: "thumbnail",
-        options: { style: args.style || "modern" },
+        options: { style: args.style || "gradient", ...(args.size ? { size: args.size } : {}) },
       }, ctx)
       if (!r.ok) return { ok: false, error: r.data?.error || `Thumbnail generator failed (${r.status})` }
       return {
@@ -357,6 +357,109 @@ export async function dispatchTool(
         remainingImageTokens: r.data.remainingImageTokens,
         tokensUsed: r.data.tokensUsed,
         resultPreview: `Thumbnail: ${r.data.result?.title || "Untitled"}`,
+      }
+    }
+    case "make_flashcards":
+    case "make_quiz":
+    case "outline_essay":
+    case "explain_concept": {
+      const body = studyRequestBody(name, args)
+      const label = name === "make_flashcards" ? "Flashcards" : name === "make_quiz" ? "Quiz" : name === "outline_essay" ? "Essay outline" : "Explanation"
+      const r = await callJsonRoute(`${ctx.origin}/api/study-tools`, body, ctx)
+      if (!r.ok) return { ok: false, error: r.data?.error || `${label} failed (${r.status})` }
+      const data = r.data.result ?? {}
+      const title = typeof data.title === "string" && data.title ? data.title : label
+      let preview = title
+      if (name === "make_flashcards" && Array.isArray(data.cards)) preview = `${title} · ${data.cards.length} cards`
+      if (name === "make_quiz" && Array.isArray(data.questions)) preview = `${title} · ${data.questions.length} questions`
+      if (name === "outline_essay" && Array.isArray(data.sections)) preview = `${title} · ${data.sections.length} sections`
+      return {
+        ok: true,
+        // The options ride along so the chat can label the result and open it in the full tool.
+        result: { ...r.data, options: body.options },
+        remainingTextTokens: r.data.remainingTokens,
+        tokensUsed: r.data.tokensUsed,
+        resultPreview: preview,
+      }
+    }
+  }
+}
+
+/** Keep a model-supplied number inside the study route's accepted range. */
+function intInRange(value: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof value === "number" ? value : Number(value)
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback
+}
+
+function str(value: unknown): string {
+  return typeof value === "string" ? value.trim() : ""
+}
+
+/** The study route caps topics at 500 chars. A longer prompt keeps a short topic and moves in full into the source text. */
+function fitTopic(topic: string, text: string): { topic: string; text: string } {
+  if (topic.length <= 500) return { topic, text }
+  return {
+    topic: `${topic.slice(0, 480).trimEnd()}...`,
+    text: [`Full prompt: ${topic}`, text].filter(Boolean).join("\n\n"),
+  }
+}
+
+/** Translate PlagiaAI tool args into a POST /api/study-tools body. */
+function studyRequestBody(name: PlagiaAiToolName, args: Record<string, unknown>): Record<string, unknown> {
+  const notes = str(args.notes)
+  switch (name) {
+    case "make_flashcards":
+      return {
+        tool: "flashcards",
+        ...(notes ? { text: notes } : {}),
+        topic: str(args.topic),
+        options: {
+          count: intInRange(args.count, 5, 40, 15),
+          style: ["qa", "term", "cloze"].includes(str(args.style)) ? str(args.style) : "qa",
+          difficulty: ["easy", "medium", "hard"].includes(str(args.difficulty)) ? str(args.difficulty) : "medium",
+        },
+      }
+    case "make_quiz": {
+      const types = Array.isArray(args.types)
+        ? args.types.filter((t): t is string => typeof t === "string" && ["mcq", "truefalse", "short"].includes(t))
+        : []
+      return {
+        tool: "quiz",
+        ...(notes ? { text: notes } : {}),
+        topic: str(args.topic),
+        options: {
+          count: intInRange(args.count, 3, 25, 10),
+          types: types.length ? types : ["mcq", "truefalse"],
+          difficulty: ["easy", "medium", "hard"].includes(str(args.difficulty)) ? str(args.difficulty) : "medium",
+        },
+      }
+    }
+    case "outline_essay": {
+      const { topic, text } = fitTopic(str(args.prompt), notes)
+      return {
+        tool: "outline",
+        topic,
+        ...(text ? { text } : {}),
+        options: {
+          essayType: ["argumentative", "expository", "compare", "persuasive", "narrative", "research"].includes(str(args.essay_type))
+            ? str(args.essay_type)
+            : "argumentative",
+          wordCount: intInRange(args.word_count, 300, 10_000, 1500),
+          level: ["high-school", "undergraduate", "postgraduate"].includes(str(args.level)) ? str(args.level) : "undergraduate",
+        },
+      }
+    }
+    default: {
+      const { topic, text } = fitTopic(str(args.concept), str(args.context))
+      const subject = str(args.subject).slice(0, 120)
+      return {
+        tool: "explain",
+        topic,
+        ...(text ? { text } : {}),
+        options: {
+          level: ["simple", "student", "expert"].includes(str(args.level)) ? str(args.level) : "student",
+          ...(subject ? { subject } : {}),
+        },
       }
     }
   }

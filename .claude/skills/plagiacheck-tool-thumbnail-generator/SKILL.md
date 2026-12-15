@@ -1,93 +1,47 @@
 ---
 name: plagiacheck-tool-thumbnail-generator
-description: How the Thumbnail Generator works — the page at /thumbnail-generator and the /api/generate-image route that asks Gemini for a JSON spec (title, subtitle, palette, vibe), then renders a deterministic 1200x630 SVG cover via lib/svg-templates.ts. Use when the user asks about thumbnail generation, OG/cover images, the palette logic, the layout, or wants to modify the template.
+description: How the Thumbnail Generator works. The /thumbnail-generator page, POST /api/generate-image with tool "thumbnail", the JSON spec the model returns (title, subtitle, vibe label, palette), five styles (gradient, minimal, editorial, tech, playful) and four sizes (Blog/OG 1200x630, YouTube 1280x720, Square 1080x1080, Portrait 1080x1350) rendered by renderThumbnail in lib/svg-templates.ts, contrast-safe palettes, free editing, and PNG / JPG / SVG export. Use when the user asks about thumbnails, cover or OG images, YouTube or social sizes, styles, palette and contrast, or wants to change the thumbnail tool, its prompt or template.
 ---
 
 # Thumbnail Generator
 
-Creates a 1200×630 cover/OG image for a given title or topic.
-
-**Status:** fully working. **Architecture:** the LLM picks colours and a punchy headline (JSON spec). The route renders the actual SVG via `renderThumbnail()` in `lib/svg-templates.ts` — typography, layout, and decorative shapes are deterministic.
+Designs a cover image from a topic or title. The model picks wording and colours as JSON; `renderThumbnail` draws the SVG.
 
 ## Files
 
 | File | Role |
 |------|------|
-| `app/thumbnail-generator/page.tsx` | Tool page UI (title input + style selector + preview) |
-| `app/api/generate-image/route.ts` | Shared route — `tool: "thumbnail"` branch |
-| `lib/svg-templates.ts` | `renderThumbnail(spec)` + `ThumbnailSpec` type |
+| `app/thumbnail-generator/page.tsx` | Page: topic input (500 chars), style cards with live previews, size, preview, text and colour editor, export |
+| `app/api/generate-image/route.ts` | Shared generator route; `tool: "thumbnail"` branch with `thumbnailSystem(style, size)` and `THUMBNAIL_SCHEMA` |
+| `lib/svg-templates.ts` | `ThumbnailSpec`, `THUMBNAIL_STYLES`, `THUMBNAIL_SIZES`, `normalizeThumbnailStyle`, `normalizeThumbnailSize`, `sanitizePalette`, `THUMBNAIL_DEFAULT_PALETTE`, `normalizeThumbnailSpec`, `renderThumbnail`, `contrastRatio` |
+| `components/visual/ExportActions.tsx` | Here with `jpeg` enabled and `primaryScale={1}` (exact-size PNG) |
 
-## Spec shape
-
-```ts
-type ThumbnailSpec = {
-  title: string                                  // ≤ 120 chars; auto-wrapped to 1-3 lines
-  subtitle?: string                              // optional kicker, ≤ 80 chars
-  palette?: {
-    from?: string    // gradient start (hex) — defaults to #0ea5e9
-    to?: string      // gradient end (hex)   — defaults to #6366f1
-    text?: string    // foreground (hex)     — defaults to #ffffff
-    accent?: string  // accent shapes (hex)  — defaults to #fbbf24
-  }
-  vibe?: string                                  // ONE-WORD label (TECH, NATURE, BUSINESS, FOOD, …)
-}
-```
-
-The route's `sanitizePalette` enforces hex format and falls back to defaults for any invalid colour.
-
-## Layout (deterministic)
-
-- **Background:** linear gradient from `palette.from` (top-left) to `palette.to` (bottom-right).
-- **Decorative shapes:** semi-transparent accent circles in the corners + a rotated square in the top-right.
-- **Title:** left-aligned, 64-88px depending on line count (1 line = biggest, 3 lines = smallest), max 3 lines.
-- **Accent strip:** a small coloured bar above the title for visual rhythm.
-- **Subtitle:** below the title, 22px, 85% opacity.
-- **Vibe / brand mark:** uppercase, letter-spaced, bottom-left.
-
-Output is exactly 1200×630 — the standard OG image / Twitter card size.
-
-## API contract
+## API: `POST /api/generate-image` (thumbnail)
 
 ```
-POST /api/generate-image
-{
-  "text": "<title or topic>",
-  "tool": "thumbnail",
-  "options": { "style": "modern" | "minimal" | "bold" | "gradient" }
-}
+{ "text": "How to write a literature review", "tool": "thumbnail",
+  "options": { "style": "editorial", "size": "youtube" } }
 ```
 
-Returns:
+- `text`: required; only the first 1,500 chars are used (the page caps input at 500).
+- `style`: `gradient` (default), `minimal`, `editorial`, `tech`, `playful`. Legacy names map over (`dark` / `neon` to tech, `fun` to playful, `magazine` / `serif` to editorial, anything else to gradient).
+- `size`: `og` (1200x630, default), `youtube` (1280x720), `square` (1080x1080), `portrait` (1080x1350).
 
-```json
-{
-  "result": {
-    "svg": "<svg>...</svg>",
-    "title": "...",
-    "style": "modern"
-  },
-  "remainingImageTokens": <int>,
-  "tokensUsed": 2
-}
-```
+Spec: `{ title, subtitle?, vibe? (small kicker label), palette: { from, to, text, accent } }` as hex colours. The user's own title wording is kept. `sanitizePalette` fills missing colours from the default and the renderer adjusts the background when text contrast would be too low.
 
-## Token cost
+Response `{ result: { svg, title, style, spec, size, width, height }, remainingImageTokens, tokensUsed }`. A spec that cannot be normalized returns 502 and refunds. Other errors are shared with the chart branch (see `plagiacheck-tool-chart-generator`).
 
-**2 image tokens per call** (`IMAGE_TOKEN_COST.thumbnail`).
+Cost: `IMAGE_TOKEN_COST.thumbnail` = 2 image tokens. History tool `thumbnail`, metadata `{ style, size }`.
 
-## How `style` influences output
+## UI
 
-`options.style` is passed into the LLM prompt and steers the palette choice:
-- **modern** (default) — saturated tech-style gradient
-- **minimal** — near-monochrome
-- **bold** — high-contrast saturated colours
-- **gradient** — emphasis on a strong gradient
-
-Style does NOT change the layout — only the palette the LLM chooses.
+- Style cards preview each style with a sample spec; size via `Segmented`.
+- After generating, title, subtitle, label and all four colours are editable and style or size can change without paying again; the SVG re-renders client-side. "Undo edits" restores the generated spec.
+- Export: PNG at actual size, JPG (filled with the palette's `from` colour; smaller for upload limits), SVG, copy image / SVG code.
+- Accepts handoff (trimmed to 500 chars).
 
 ## Common edits
 
-- **Change layout / typography:** edit `renderThumbnail` in `lib/svg-templates.ts`. All sizing constants (title sizes, padding, decorative shape positions) live inside that function.
-- **Add a new style preset:** add the value to `STYLES` in `app/thumbnail-generator/page.tsx` AND mention it in the `THUMBNAIL_PROMPT` palette-guidance section.
-- **Brand-lock the colour:** override `sanitizePalette` to ignore the LLM's `from`/`to` and force corporate colours.
-- **Add icons:** extend `ThumbnailSpec` with an `iconHint` field, ask the LLM for a lucide icon name, then inline the SVG path in `renderThumbnail`.
+- New style: add to `ThumbnailStyle` / `THUMBNAIL_STYLES`, implement it in `renderThumbnail`, and add `STYLE_GUIDANCE` in the route.
+- New size: add to `ThumbnailSize` / `THUMBNAIL_SIZES`; layouts adapt by orientation (landscape, square, portrait).
+- All model text is escaped by the template layer; never render model-provided SVG.

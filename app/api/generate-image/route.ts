@@ -1,417 +1,436 @@
-import { ai } from '@/lib/ai';
-import { getUserFromRequest } from '@/lib/server-auth';
-import { IMAGE_TOKEN_COST, deductImageTokens, refundImageTokens } from '@/lib/server-tokens';
-import { recordToolUse } from '@/lib/server-history';
-import type { ToolHistoryTool } from '@/lib/server-history';
+import { z } from "zod"
+
+import { ai, generateJson } from "@/lib/ai"
+import { getUserFromRequest } from "@/lib/server-auth"
+import { recordToolUse } from "@/lib/server-history"
+import { IMAGE_TOKEN_COST, deductImageTokens, refundImageTokens } from "@/lib/server-tokens"
 import {
+  CHART_LIMITS,
+  CHART_PALETTES,
+  CHART_TYPES,
+  INFOGRAPHIC_LAYOUTS,
+  INFOGRAPHIC_LIMITS,
+  INFOGRAPHIC_THEMES,
+  THUMBNAIL_SIZES,
   buildChartSvg,
+  isChartSpecEmpty,
+  isChartType,
+  isInfographicEmpty,
+  normalizeChartSpec,
+  normalizeInfographicSpec,
+  normalizeThumbnailSize,
+  normalizeThumbnailSpec,
+  normalizeThumbnailStyle,
   renderInfographic,
   renderThumbnail,
-  type ChartSpec,
-  type InfographicSpec,
-  type ThumbnailSpec,
-} from '@/lib/svg-templates';
+  type ChartPalette,
+  type ChartTheme,
+  type InfographicLayout,
+  type InfographicTheme,
+  type ThumbnailSize,
+  type ThumbnailStyle,
+} from "@/lib/svg-templates"
 
 /**
- * Generates SVG output for the chart, infographic, and thumbnail tools.
+ * POST /api/generate-image
  *
- * Architecture: the LLM produces a structured JSON SPEC describing the
- * content (title, data, sections, palette, etc.) — never raw SVG. The route
- * then builds a deterministic SVG from that spec via lib/svg-templates.ts,
- * which yields reliable, attractive output regardless of how the LLM phrases
- * its response.
+ * Body: { text, tool: "chart" | "infographic" | "thumbnail", options? }
+ *   chart:       options { chartType?: ChartType | "auto-detect", theme?: "light" | "dark", palette? }
+ *   infographic: options { layout?: "classic" | "cards" | "steps", theme? }
+ *   thumbnail:   options { style?, size?: "og" | "youtube" | "square" | "portrait" }
+ *
+ * The model only ever returns a JSON spec. The SVG is drawn here by
+ * lib/svg-templates.ts, which escapes every string, so model text can never
+ * inject markup. The spec is returned too, so the page can edit and re-render
+ * it in the browser without another paid run.
  */
 
+export const maxDuration = 60
 
+const MAX_INPUT_LENGTH = 10_000
+const THUMBNAIL_PROMPT_CHARS = 1_500
 
-const TOOL_COST: Record<string, number> = {
+type Tool = "chart" | "infographic" | "thumbnail"
+
+const TOOL_COST: Record<Tool, number> = {
   chart: IMAGE_TOKEN_COST.chart,
   infographic: IMAGE_TOKEN_COST.infographic,
   thumbnail: IMAGE_TOKEN_COST.thumbnail,
-};
-
-const SUPPORTED_CHART_TYPES = ['bar', 'line', 'pie', 'flowchart', 'mindmap', 'timeline', 'comparison'] as const;
-type SupportedChartType = (typeof SUPPORTED_CHART_TYPES)[number];
-
-// ---------- system prompts (spec, NOT svg) ----------
-
-const CHART_PROMPT = `You analyse the user's description and produce a STRUCTURED JSON SPEC for a chart. Do NOT emit SVG, HTML, or markdown — only JSON.
-
-Pick the best chartType for the description. Honour the user's preferred chartType if they specify one and it makes sense for the content; otherwise auto-detect.
-
-Supported chartType values and the schema for each:
-
-- "bar": numeric comparison across discrete categories.
-  { "chartType": "bar", "title": "...", "description": "...", "data": [ { "name": "Q1", "value": 50000 }, ... ] }
-
-- "line": values over an ordered sequence (time, steps).
-  { "chartType": "line", "title": "...", "description": "...", "data": [ { "name": "Jan", "value": 12 }, ... ] }
-
-- "pie": parts of a whole (max 8 slices).
-  { "chartType": "pie", "title": "...", "description": "...", "data": [ { "name": "Mobile", "value": 60 }, ... ] }
-
-- "flowchart": linear sequence of steps (max 10 nodes).
-  { "chartType": "flowchart", "title": "...", "description": "...", "nodes": [ { "label": "User signs up" }, { "label": "Verify email" } ] }
-
-- "mindmap": one central concept with up to 8 branches.
-  { "chartType": "mindmap", "title": "...", "description": "...", "center": "Productivity", "branches": ["Sleep", "Focus blocks", "..."] }
-
-- "timeline": ordered events with dates (max 6).
-  { "chartType": "timeline", "title": "...", "description": "...", "events": [ { "date": "1969", "label": "Moon landing" }, ... ] }
-
-- "comparison": side-by-side comparison of items across attributes (max 4 items, max 8 rows).
-  { "chartType": "comparison", "title": "...", "description": "...", "items": ["React", "Vue", "Svelte"], "rows": [ { "attribute": "Bundle size", "values": ["small", "small", "tiny"] }, ... ] }
-
-Rules:
-- Extract numeric values directly when present in the user's description. Don't invent data the user didn't provide.
-- If the user gives no numeric data and asks for a data chart, switch chartType to "comparison" or "flowchart" as appropriate.
-- Keep titles concise (≤ 60 chars). Keep labels short (≤ 30 chars where possible).
-- Return ONLY the JSON object — no preamble, no code fences.`;
-
-const INFOGRAPHIC_PROMPT = `You convert the user's text into a STRUCTURED JSON SPEC for an infographic. Do NOT emit SVG or HTML — only JSON.
-
-Schema (every field is optional except title):
-{
-  "title": "Short headline (≤ 50 chars)",
-  "intro": "1-3 sentence overview (≤ 240 chars)",
-  "stats": [ { "label": "Active users", "value": "12M" }, ... ],   // 0-4 entries; value short (≤ 8 chars including units)
-  "sections": [ { "heading": "Section heading", "body": "Body sentence (≤ 220 chars)" }, ... ],   // 3-5 entries
-  "conclusion": "1-2 sentence takeaway (≤ 200 chars)"
 }
 
+function isTool(v: unknown): v is Tool {
+  return v === "chart" || v === "infographic" || v === "thumbnail"
+}
+
+// ---------------------------------------------------------------------------
+// Prompts and response schemas
+// ---------------------------------------------------------------------------
+
+const CHART_SYSTEM = `You turn a description into a JSON spec for a chart. Output JSON only: no SVG, HTML or Markdown.
+
+Chart types and the fields each one uses:
+- "bar": compare numbers across categories. Fields: categories (labels), series (one or more { name, values }), optional xLabel and yLabel.
+- "line": numbers over an ordered sequence such as years or months. Same fields as bar.
+- "pie": parts of a whole. Same fields as bar with exactly one series of positive values.
+- "flowchart": ordered steps of a process. Field: nodes (short step labels, in order).
+- "mindmap": one central idea with branches. Fields: center, branches.
+- "timeline": dated events in order. Field: events ({ date, label }).
+- "comparison": several items compared across attributes. Fields: items (the things compared), rows ({ attribute, values }, one value per item, in the same order as items).
+
 Rules:
-- Extract concrete facts from the source — don't invent statistics.
-- Stat values should be punchy: "82%", "12M", "$4.2B", "3.5×", "180k". Avoid full sentences in stats.
-- Section bodies are short summaries, not paragraphs.
-- Return ONLY the JSON object.`;
+- If the request names a chart type, you must use that type.
+- Otherwise pick the type that fits the content best.
+- For bar, line and pie, each series has exactly one value per category, in category order. Use several series when the description compares groups (for example two products across four quarters).
+- Use only numbers stated in the description. Never estimate or invent numbers. If a value is missing, use 0 only when the text says it is zero; otherwise leave that category out.
+- If no type was requested and the description has no numbers, use flowchart, mindmap, timeline or comparison instead of a number chart.
+- Write plain numbers in values (12500, not "12.5k"). Put units in yLabel, for example "Revenue (USD)".
+- Title: short and specific, at most 70 characters. Labels: short, at most 30 characters where possible.
+- description: one sentence saying what the chart shows.
+- Limits: ${CHART_LIMITS.categories.bar} categories, ${CHART_LIMITS.series} series, ${CHART_LIMITS.nodes} flowchart steps, ${CHART_LIMITS.branches} branches, ${CHART_LIMITS.events} events, ${CHART_LIMITS.items} compared items, ${CHART_LIMITS.rows} rows.
+- Leave fields that the chosen type does not use empty.`
 
-const THUMBNAIL_PROMPT = `You design a 1200x630 cover thumbnail by producing a STRUCTURED JSON SPEC. Do NOT emit SVG or HTML — only JSON.
-
-Schema:
-{
-  "title": "The main title text (verbatim from the user's topic if given)",
-  "subtitle": "optional kicker line, ≤ 60 chars, may be empty string",
-  "palette": {
-    "from": "#hex",        // gradient start (top-left)
-    "to": "#hex",          // gradient end (bottom-right)
-    "text": "#hex",        // foreground text colour — must contrast with both gradient stops
-    "accent": "#hex"       // small decorative accent colour
+const CHART_SCHEMA = {
+  type: "object",
+  properties: {
+    chartType: { type: "string", enum: [...CHART_TYPES] },
+    title: { type: "string" },
+    description: { type: "string" },
+    xLabel: { type: "string" },
+    yLabel: { type: "string" },
+    categories: { type: "array", items: { type: "string" } },
+    series: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          values: { type: "array", items: { type: "number" } },
+        },
+        required: ["name", "values"],
+      },
+    },
+    nodes: { type: "array", items: { type: "string" } },
+    center: { type: "string" },
+    branches: { type: "array", items: { type: "string" } },
+    events: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { date: { type: "string" }, label: { type: "string" } },
+        required: ["date", "label"],
+      },
+    },
+    items: { type: "array", items: { type: "string" } },
+    rows: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          attribute: { type: "string" },
+          values: { type: "array", items: { type: "string" } },
+        },
+        required: ["attribute", "values"],
+      },
+    },
   },
-  "vibe": "ONE-WORD label for the topic mood (e.g. TECH, NATURE, BUSINESS, FOOD, FITNESS, FINANCE)"
+  required: ["chartType", "title"],
 }
 
-Palette guidance — pick mood-appropriate colours:
-- tech / SaaS / AI: deep blues + electric purple/cyan, white text
-- nature / wellness / sustainability: emerald + teal gradient, white text
-- business / finance: navy + slate, white text, gold accent
-- food / lifestyle: warm orange + pink, dark text
-- fitness / energy: red-orange + magenta, white text
-- minimalist / editorial: greys + a single bold accent
+const LAYOUT_GUIDANCE: Record<InfographicLayout, string> = {
+  classic: "3 to 5 sections, each a distinct point.",
+  cards: "4 to 6 short sections that work as stand-alone cards. Keep each body to one or two sentences.",
+  steps: "3 to 6 sections written as ordered steps. Start each heading with a verb.",
+}
 
-The "from" and "to" gradient must be DIFFERENT hex values. "text" should be #ffffff for dark gradients, #0f172a for very light gradients.
+function infographicSystem(layout: InfographicLayout): string {
+  const L = INFOGRAPHIC_LIMITS
+  return `You turn source text into a JSON spec for an infographic. Output JSON only: no SVG, HTML or Markdown.
 
-Style override: if the user requests a "minimal" style, pick a near-monochrome palette. If they request "bold", use saturated contrasting colours.
+Fields:
+- title: a short, specific headline, at most 60 characters.
+- intro: one or two sentences of context, at most ${L.intro - 40} characters.
+- stats: 0 to ${L.stats} key figures taken from the text, each { value, label }. value is short (at most ${L.statValue - 4} characters, for example "82%", "12M", "$4.2B", "3x"); label says what it measures in a few words.
+- sections: ${LAYOUT_GUIDANCE[layout]} Each { heading, body }; heading at most 60 characters, body at most ${L.body - 60} characters.
+- conclusion: one or two sentences with the main takeaway, at most ${L.conclusion - 40} characters.
 
-Return ONLY the JSON object.`;
+Rules:
+- Use facts from the source text only. Never invent statistics. If the text has no figures, return an empty stats list.
+- Write in the same language as the source text.
+- Plain sentences, no Markdown, no emojis.`
+}
 
-// ---------- JSON extractor ----------
+const INFOGRAPHIC_SCHEMA = {
+  type: "object",
+  properties: {
+    title: { type: "string" },
+    intro: { type: "string" },
+    stats: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { value: { type: "string" }, label: { type: "string" } },
+        required: ["value", "label"],
+      },
+    },
+    sections: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { heading: { type: "string" }, body: { type: "string" } },
+        required: ["heading", "body"],
+      },
+    },
+    conclusion: { type: "string" },
+  },
+  required: ["title", "sections"],
+}
 
-function extractJSON(content: string): any {
+const STYLE_GUIDANCE: Record<ThumbnailStyle, string> = {
+  gradient: "Bold gradient: two saturated colors that blend well; text color must read on both.",
+  minimal: "Minimal: the background is drawn light, so pick one strong, dark-ish accent as 'from' and a related shade as 'to'; text should be a near-black or a deep tone of the accent.",
+  editorial: "Editorial: muted, classy colors (ink, burgundy, forest, navy, ochre). 'from' is the color panel; text is dark.",
+  tech: "Dark tech: the background is drawn near-black, so pick neon-like 'from', 'to' and 'accent' colors (cyan, violet, lime, magenta) that glow on dark; text is white.",
+  playful: "Playful: bright, cheerful colors (coral, sunflower, sky, mint, grape); text must read on 'from'.",
+}
+
+function thumbnailSystem(style: ThumbnailStyle, size: ThumbnailSize): string {
+  const { width, height } = THUMBNAIL_SIZES[size]
+  return `You design a ${width}x${height} cover image by returning a JSON spec. Output JSON only: no SVG, HTML or Markdown.
+
+Fields:
+- title: the main headline. If the user gave a title, keep their wording (fix only obvious typos). Otherwise write a clear, specific title, at most 60 characters.
+- subtitle: an optional supporting line, at most 70 characters. Use an empty string if it adds nothing.
+- vibe: one or two words for a small label above the title, such as GUIDE, TUTORIAL, CASE STUDY, NEWS, REVIEW, or the topic area.
+- palette: { from, to, text, accent }, all as #rrggbb hex colors. from and to must differ. text must be readable on the background.
+
+Style: ${STYLE_GUIDANCE[style]}
+
+Choose colors that suit the topic. Write in the same language as the user's text. No emojis.`
+}
+
+const THUMBNAIL_SCHEMA = {
+  type: "object",
+  properties: {
+    title: { type: "string" },
+    subtitle: { type: "string" },
+    vibe: { type: "string" },
+    palette: {
+      type: "object",
+      properties: {
+        from: { type: "string" },
+        to: { type: "string" },
+        text: { type: "string" },
+        accent: { type: "string" },
+      },
+      required: ["from", "to", "text", "accent"],
+    },
+  },
+  required: ["title", "palette"],
+}
+
+// The svg-templates normalisers do the real cleaning; zod only checks it is an object.
+const AnyObject = z.record(z.string(), z.unknown())
+
+// ---------------------------------------------------------------------------
+// Option parsing
+// ---------------------------------------------------------------------------
+
+type Options = Record<string, unknown>
+
+function chartOptions(o: Options) {
+  const requested = isChartType(o.chartType) ? o.chartType : null
+  const theme: ChartTheme = o.theme === "dark" ? "dark" : "light"
+  const palette: ChartPalette =
+    typeof o.palette === "string" && o.palette in CHART_PALETTES ? (o.palette as ChartPalette) : "vivid"
+  return { requested, theme, palette }
+}
+
+function infographicOptions(o: Options) {
+  const layout: InfographicLayout = INFOGRAPHIC_LAYOUTS.some((l) => l.value === o.layout)
+    ? (o.layout as InfographicLayout)
+    : "classic"
+  const theme: InfographicTheme =
+    typeof o.theme === "string" && o.theme in INFOGRAPHIC_THEMES ? (o.theme as InfographicTheme) : "ocean"
+  return { layout, theme }
+}
+
+function thumbnailOptions(o: Options) {
+  return { style: normalizeThumbnailStyle(o.style), size: normalizeThumbnailSize(o.size) }
+}
+
+// ---------------------------------------------------------------------------
+// Handler
+// ---------------------------------------------------------------------------
+
+class UserFacingError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message)
+  }
+}
+
+function fail(status: number, error: string, code?: string) {
+  return Response.json(code ? { error, code } : { error }, { status })
+}
+
+async function safeRefund(userId: string, amount: number) {
   try {
-    return JSON.parse(content);
-  } catch {
-    // strip code fences if the model wrapped them
-    const fenced = content.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-    if (fenced && fenced[1]) {
-      try {
-        return JSON.parse(fenced[1]);
-      } catch {
-        /* fall through */
-      }
-    }
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      try {
-        return JSON.parse(jsonMatch[0]);
-      } catch {
-        return null;
-      }
-    }
-    return null;
+    await refundImageTokens(userId, amount)
+  } catch (error) {
+    console.error("Generate-image refund failed:", error)
   }
 }
-
-// ---------- spec validators ----------
-
-function validateChartSpec(raw: any, requestedType: string): ChartSpec | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const requested = SUPPORTED_CHART_TYPES.includes(requestedType as SupportedChartType)
-    ? (requestedType as SupportedChartType)
-    : null;
-  const fromLLM = SUPPORTED_CHART_TYPES.includes(raw.chartType) ? (raw.chartType as SupportedChartType) : null;
-  // Honour the user's explicit type preference; otherwise trust the LLM; otherwise fall back to bar.
-  const chartType: SupportedChartType = requested ?? fromLLM ?? 'bar';
-  const title = String(raw.title || 'Chart').slice(0, 80);
-  const description = raw.description ? String(raw.description).slice(0, 240) : undefined;
-
-  switch (chartType) {
-    case 'bar':
-    case 'line':
-    case 'pie':
-      return {
-        chartType,
-        title,
-        description,
-        data: Array.isArray(raw.data) ? raw.data : [],
-      };
-    case 'flowchart':
-      return {
-        chartType,
-        title,
-        description,
-        nodes: Array.isArray(raw.nodes) ? raw.nodes : [],
-      };
-    case 'mindmap':
-      return {
-        chartType,
-        title,
-        description,
-        center: String(raw.center || title).slice(0, 40),
-        branches: Array.isArray(raw.branches) ? raw.branches : [],
-      };
-    case 'timeline':
-      return {
-        chartType,
-        title,
-        description,
-        events: Array.isArray(raw.events) ? raw.events : [],
-      };
-    case 'comparison':
-      return {
-        chartType,
-        title,
-        description,
-        items: Array.isArray(raw.items) ? raw.items : [],
-        rows: Array.isArray(raw.rows) ? raw.rows : [],
-      };
-  }
-}
-
-function validateInfographicSpec(raw: any): InfographicSpec | null {
-  if (!raw || typeof raw !== 'object') return null;
-  return {
-    title: String(raw.title || 'Untitled').slice(0, 80),
-    intro: raw.intro ? String(raw.intro).slice(0, 280) : undefined,
-    stats: Array.isArray(raw.stats)
-      ? raw.stats
-          .filter((s: any) => s && s.label && s.value)
-          .slice(0, 4)
-          .map((s: any) => ({ label: String(s.label).slice(0, 40), value: String(s.value).slice(0, 12) }))
-      : undefined,
-    sections: Array.isArray(raw.sections)
-      ? raw.sections
-          .filter((s: any) => s && s.heading)
-          .slice(0, 5)
-          .map((s: any) => ({ heading: String(s.heading).slice(0, 80), body: String(s.body || '').slice(0, 280) }))
-      : undefined,
-    conclusion: raw.conclusion ? String(raw.conclusion).slice(0, 240) : undefined,
-  };
-}
-
-function validateThumbnailSpec(raw: any): ThumbnailSpec | null {
-  if (!raw || typeof raw !== 'object') return null;
-  return {
-    title: String(raw.title || 'Untitled').slice(0, 120),
-    subtitle: raw.subtitle ? String(raw.subtitle).slice(0, 80) : undefined,
-    palette: raw.palette && typeof raw.palette === 'object' ? raw.palette : undefined,
-    vibe: raw.vibe ? String(raw.vibe).slice(0, 16) : undefined,
-  };
-}
-
-// ---------- handler ----------
-
-const MAX_INPUT_LENGTH = 10_000;
 
 export async function POST(req: Request) {
-  const user = await getUserFromRequest(req);
-  if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  const user = await getUserFromRequest(req)
+  if (!user) return fail(401, "Please sign in to use this tool.")
 
-  // Set after a successful deduction so the outer catch can refund too.
-  let refundOnFailure: (() => Promise<boolean>) | null = null;
+  let body: Record<string, unknown>
+  try {
+    const parsed = await req.json()
+    if (!parsed || typeof parsed !== "object") throw new Error("not an object")
+    body = parsed as Record<string, unknown>
+  } catch {
+    return fail(400, "Invalid request body.")
+  }
+
+  const tool = body.tool
+  if (!isTool(tool)) return fail(400, "Invalid tool.")
+  const text = typeof body.text === "string" ? body.text.trim() : ""
+  if (!text) return fail(400, "Add some text first.")
+  if (text.length > MAX_INPUT_LENGTH) {
+    return fail(400, `Text is too long. Keep it under ${MAX_INPUT_LENGTH.toLocaleString("en-US")} characters.`)
+  }
+  const options: Options =
+    body.options && typeof body.options === "object" && !Array.isArray(body.options) ? (body.options as Options) : {}
+
+  if (!ai.isConfigured()) return fail(500, "AI service not configured.")
+
+  const cost = TOOL_COST[tool]
+  let newBalance: number | null
+  try {
+    newBalance = await deductImageTokens(user.id, cost)
+  } catch (error) {
+    console.error("Generate-image deduction failed:", error)
+    return fail(402, "We couldn't check your image token balance. Nothing was charged. Please try again.", "TOKEN_CHECK_FAILED")
+  }
+  if (newBalance === null) {
+    return fail(402, "You don't have enough image tokens for this.", "INSUFFICIENT_IMAGE_TOKENS")
+  }
 
   try {
-    const { text, tool, options } = await req.json();
+    let result: Record<string, unknown>
+    let historyOutput: string
+    let metadata: Record<string, unknown>
 
-    if (!text || !tool) {
-      return Response.json({ error: 'Missing text or tool parameter' }, { status: 400 });
-    }
-
-    if (typeof text !== 'string') {
-      return Response.json({ error: 'Invalid text parameter' }, { status: 400 });
-    }
-
-    if (text.length > MAX_INPUT_LENGTH) {
-      return Response.json(
-        { error: `Input exceeds maximum length of ${MAX_INPUT_LENGTH} characters` },
-        { status: 400 }
-      );
-    }
-
-    if (typeof tool !== 'string' || !Object.prototype.hasOwnProperty.call(TOOL_COST, tool)) {
-      return Response.json({ error: 'Invalid tool' }, { status: 400 });
-    }
-
-    if (!ai.isConfigured()) {
-      return Response.json({ error: 'AI service not configured' }, { status: 500 });
-    }
-
-    const cost = TOOL_COST[tool];
-    const newBalance = await deductImageTokens(user.id, cost);
-    if (newBalance === null) {
-      return Response.json(
-        { error: 'Insufficient image tokens', code: 'INSUFFICIENT_IMAGE_TOKENS' },
-        { status: 402 }
-      );
-    }
-    refundOnFailure = () => refundImageTokens(user.id, cost);
-
-    const refundAndFail = async (status: number, error: string) => {
-      refundOnFailure = null;
-      await refundImageTokens(user.id, cost);
-      return Response.json({ error }, { status });
-    };
-
-    let systemPrompt = '';
-    let userPrompt = '';
-    switch (tool) {
-      case 'chart': {
-        systemPrompt = CHART_PROMPT;
-        const requestedType = options?.chartType && options.chartType !== 'auto-detect'
-          ? options.chartType
-          : null;
-        userPrompt = requestedType
-          ? `Preferred chartType: ${requestedType}\n\nDescription:\n${text}`
-          : `Description:\n${text}`;
-        break;
+    if (tool === "chart") {
+      const { requested, theme, palette } = chartOptions(options)
+      const raw = await askModel({
+        system: CHART_SYSTEM,
+        prompt: `${requested ? `Requested chart type: ${requested}\n\n` : ""}Description:\n${text}`,
+        jsonSchema: CHART_SCHEMA,
+        maxOutputTokens: 8_192,
+      })
+      const spec = normalizeChartSpec(raw, requested)
+      if (!spec || isChartSpecEmpty(spec)) {
+        throw new UserFacingError(
+          422,
+          requested === "bar" || requested === "line" || requested === "pie"
+            ? "There were no numbers to chart in your description. Add the values (or paste a table) and try again. Your tokens were refunded."
+            : "We couldn't find enough to chart in your description. Add more detail and try again. Your tokens were refunded.",
+        )
       }
-      case 'infographic':
-        systemPrompt = INFOGRAPHIC_PROMPT;
-        userPrompt = `Source content:\n${text}`;
-        break;
-      case 'thumbnail':
-        systemPrompt = THUMBNAIL_PROMPT;
-        userPrompt = `Style: ${options?.style || 'modern'}\n\nTopic / title:\n${text}`;
-        break;
-    }
-
-    let content: string;
-    try {
-      content = await ai.generate({
-        system: systemPrompt,
-        prompt: userPrompt,
-        temperature: 0.4,
-        json: true,
-      });
-    } catch (err: any) {
-      console.error('AI chat error:', err);
-      return refundAndFail(502, 'AI service temporarily unavailable. Please try again.');
-    }
-
-    if (!content) {
-      return refundAndFail(500, 'No response from AI');
-    }
-    const rawSpec = extractJSON(content);
-    if (!rawSpec) {
-      return refundAndFail(500, 'Failed to parse AI response');
-    }
-
-    let svg = '';
-    let result: any = {};
-
-    switch (tool) {
-      case 'chart': {
-        const requestedType = options?.chartType && options.chartType !== 'auto-detect' ? options.chartType : '';
-        const spec = validateChartSpec(rawSpec, requestedType);
-        if (!spec) return refundAndFail(500, 'Invalid chart spec from AI');
-        const isEmpty =
-          ('data' in spec && spec.data.length === 0) ||
-          ('nodes' in spec && spec.nodes.length === 0) ||
-          ('branches' in spec && spec.branches.length === 0) ||
-          ('events' in spec && spec.events.length === 0) ||
-          ('items' in spec && (spec.items.length === 0 || spec.rows.length === 0));
-        if (isEmpty) {
-          return refundAndFail(
-            422,
-            'Could not extract chart data from your description. Add concrete values or steps and try again — no tokens were charged.'
-          );
-        }
-        svg = buildChartSvg(spec);
-        result = {
-          svg,
-          chartType: spec.chartType,
-          title: spec.title,
-          description: spec.description ?? '',
-        };
-        break;
+      result = {
+        svg: buildChartSvg(spec, { theme, palette }),
+        chartType: spec.chartType,
+        title: spec.title,
+        description: spec.description ?? "",
+        spec,
+        theme,
+        palette,
       }
-      case 'infographic': {
-        const spec = validateInfographicSpec(rawSpec);
-        if (!spec) return refundAndFail(500, 'Invalid infographic spec from AI');
-        const hasContent =
-          !!spec.intro || (spec.stats?.length ?? 0) > 0 || (spec.sections?.length ?? 0) > 0 || !!spec.conclusion;
-        if (!hasContent) {
-          return refundAndFail(
-            422,
-            'Could not extract enough content for an infographic. Provide more detail and try again — no tokens were charged.'
-          );
-        }
-        svg = renderInfographic(spec);
-        result = {
-          svg,
-          title: spec.title,
-          pointCount: spec.sections?.length ?? 0,
-        };
-        break;
+      historyOutput = spec.title
+      metadata = { chartType: spec.chartType, requested: requested ?? "auto" }
+    } else if (tool === "infographic") {
+      const { layout, theme } = infographicOptions(options)
+      const raw = await askModel({
+        system: infographicSystem(layout),
+        prompt: `Source text:\n${text}`,
+        jsonSchema: INFOGRAPHIC_SCHEMA,
+        maxOutputTokens: 8_192,
+      })
+      const spec = normalizeInfographicSpec(raw)
+      if (!spec || isInfographicEmpty(spec)) {
+        throw new UserFacingError(
+          422,
+          "There wasn't enough content for an infographic. Add more detail and try again. Your tokens were refunded.",
+        )
       }
-      case 'thumbnail': {
-        const spec = validateThumbnailSpec(rawSpec);
-        if (!spec) return refundAndFail(500, 'Invalid thumbnail spec from AI');
-        svg = renderThumbnail(spec);
-        result = {
-          svg,
-          title: spec.title,
-          style: options?.style || 'modern',
-        };
-        break;
+      result = {
+        svg: renderInfographic(spec, { layout, theme }),
+        title: spec.title,
+        pointCount: spec.sections?.length ?? 0,
+        spec,
+        layout,
+        theme,
       }
+      historyOutput = spec.title
+      metadata = { layout, theme, sections: spec.sections?.length ?? 0 }
+    } else {
+      const { style, size } = thumbnailOptions(options)
+      const raw = await askModel({
+        system: thumbnailSystem(style, size),
+        prompt: `Topic or title:\n${text.slice(0, THUMBNAIL_PROMPT_CHARS)}`,
+        jsonSchema: THUMBNAIL_SCHEMA,
+        maxOutputTokens: 1_024,
+      })
+      const spec = normalizeThumbnailSpec(raw)
+      if (!spec) throw new UserFacingError(502, "We couldn't design this thumbnail. Your tokens were refunded. Please try again.")
+      const { width, height } = THUMBNAIL_SIZES[size]
+      result = {
+        svg: renderThumbnail(spec, { style, size }),
+        title: spec.title,
+        style,
+        spec,
+        size,
+        width,
+        height,
+      }
+      historyOutput = spec.title
+      metadata = { style, size }
     }
 
-    // Success is locked in — the outer catch must no longer refund.
-    refundOnFailure = null;
-
-    await recordToolUse({
+    void recordToolUse({
       userId: user.id,
-      tool: tool as ToolHistoryTool,
+      tool,
       input: text,
-      output: result.title || svg.slice(0, 100),
-      metadata: tool === 'chart'
-        ? { chartType: result.chartType }
-        : tool === 'thumbnail'
-          ? { style: result.style }
-          : {},
+      output: historyOutput,
+      metadata,
       tokensUsed: cost,
-    });
+    })
 
-    return Response.json({ result, remainingImageTokens: newBalance, tokensUsed: cost });
-  } catch (error: any) {
-    console.error('Generate image API error:', error);
-    if (refundOnFailure) {
-      try {
-        await refundOnFailure();
-      } catch (refundError) {
-        console.error('Refund after failure also failed:', refundError);
-      }
-    }
-    return Response.json({ error: 'Internal server error' }, { status: 500 });
+    return Response.json({ result, remainingImageTokens: newBalance, tokensUsed: cost })
+  } catch (error) {
+    await safeRefund(user.id, cost)
+    if (error instanceof UserFacingError) return fail(error.status, error.message)
+    console.error(`Generate-image (${tool}) error:`, error)
+    return fail(502, "The generator is unavailable right now. Your tokens were refunded. Please try again.")
   }
+}
+
+async function askModel(o: {
+  system: string
+  prompt: string
+  jsonSchema: Record<string, unknown>
+  maxOutputTokens: number
+}): Promise<Record<string, unknown>> {
+  return generateJson(
+    {
+      system: o.system,
+      prompt: o.prompt,
+      jsonSchema: o.jsonSchema,
+      temperature: 0.4,
+      maxOutputTokens: o.maxOutputTokens,
+    },
+    AnyObject,
+  )
 }

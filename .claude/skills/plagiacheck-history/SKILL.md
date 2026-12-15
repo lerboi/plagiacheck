@@ -1,86 +1,63 @@
 ---
 name: plagiacheck-history
-description: How tool usage is logged in Plagiacheck — the tool_history Supabase table, the recordToolUse helper in lib/server-history.ts, the ToolHistoryTool union, and how /history paginates and filters runs. Use when the user asks about tool history, the /history page, logging, run records, the input/output preview length, or wants to add a new tool to the history dropdown.
+description: How tool usage is logged in Plagiacheck. The tool_history Supabase table, the best-effort recordToolUse helper in lib/server-history.ts (service-role key with anon fallback, 600-char previews), the ToolHistoryTool union (writing, visual, voice and study tools), and the /history page (TOOL_META labels, tool filter, search, 20 per page, delete, grouping of multi-part transcription runs). Use when the user asks about tool history, the /history page, logging runs, preview length, history not saving, or wants to add a new tool to history.
 ---
 
 # Plagiacheck History
 
-Every successful tool run is logged to the `tool_history` table for the `/history` page.
+Paid, server-side tool runs are logged to `tool_history` and shown on `/history`. Free browser-only tools (word counter, text to speech, citation generator, GPA calculator, all Convert & PDF tools) are never logged.
 
 ## Files
 
 | File | Role |
 |------|------|
-| `lib/server-history.ts` | `recordToolUse()` helper + `ToolHistoryTool` union type |
-| `app/history/page.tsx` | History dashboard with search + filter + pagination |
-| `tool_history` table | Postgres storage |
+| `lib/server-history.ts` | `recordToolUse()` and the `ToolHistoryTool` union |
+| `app/history/page.tsx` | History dashboard: filter, search, pagination, delete |
+| `tool_history` table | Storage (see `plagiacheck-database`) |
 
-## The `recordToolUse` helper
-
-Called from every tool's API route after success:
+## `recordToolUse`
 
 ```ts
 import { recordToolUse } from "@/lib/server-history"
 
 await recordToolUse({
   userId: user.id,
-  tool: "humanize",          // must match ToolHistoryTool union
-  input: text,                // truncated to PREVIEW_MAX (600 chars)
-  output: someStringOrUndef,  // truncated, or null if undefined
-  metadata: options ?? {},   // tool-specific options
+  tool: "humanize",      // must be in ToolHistoryTool
+  input: text,           // trimmed, cut to 600 chars + "…"
+  output: resultText,    // optional; same truncation, null when missing
+  metadata: { tone },    // jsonb, tool-specific
   tokensUsed: cost,
 })
 ```
 
-This is **best-effort** — errors are caught and logged but never re-thrown. A history-write failure should never break the user's tool call.
+- **Never throws.** Errors are logged with `console.error`. A missing history row must never fail the user's request.
+- **Key:** uses `SUPABASE_SERVICE_ROLE_KEY` (server-only) when set, otherwise the anon key. `tool_history` has RLS with no insert policy, so without the service-role key inserts are rejected and history silently stays empty. "History is not saving" almost always means this env var is missing.
+- **How routes call it:** `/api/ai-tools` inside `after()`; `/api/generate-image` and `/api/image-to-text` with `void` (fire and forget); `/api/check-plagiarism`, `/api/study-tools`, `/api/voice-tools`, `/api/speech-to-text` and `/api/transcribe` with `await` (safe because it never throws; on serverless an awaited or `after()` write is the reliable option).
 
-Both `input` and `output` are truncated to **600 chars** with a trailing `…` if longer.
+## `ToolHistoryTool`
 
-## The `ToolHistoryTool` union
+`plagiarism`, `ai-detect`, `humanize`, `paraphrase`, `summarize`, `grammar`, `audio-summarize`, `voice-to-essay`, `speech-to-text`, `image-to-text`, `chart`, `infographic`, `thumbnail`, `flashcards`, `quiz`, `essay-outline`, `explain`.
 
-```ts
-type ToolHistoryTool =
-  | "plagiarism"
-  | "ai-detect"
-  | "humanize"
-  | "paraphrase"
-  | "summarize"
-  | "grammar"
-  | "audio-summarize"
-  | "voice-to-essay"
-  | "speech-to-text"
-  | "image-to-text"
-  | "chart"
-  | "infographic"
-  | "thumbnail"
-```
+Note the history names differ from route slugs in places (`ai-detect`, `quiz`, `essay-outline`, `explain`). Each per-tool skill lists its history name and metadata.
 
-When you add a new tool, add its slug to this union. Tools NOT in the union (e.g. `text-to-speech`, `word-counter`) are intentionally not logged because they don't hit the server.
+## Table columns
 
-## The `tool_history` table schema
-
-| Column | Type | Notes |
-|--------|------|-------|
-| `user_id` | uuid | FK |
-| `tool` | text | Slug from the union |
-| `input_preview` | text | First 600 chars |
-| `output_preview` | text | First 600 chars or null |
-| `metadata` | jsonb | Tool options (mode, tone, level, etc.) |
-| `tokens_used` | int | |
-| `created_at` | timestamptz | Default `now()` |
+`id`, `user_id`, `tool`, `input_preview`, `output_preview` (nullable), `metadata` (jsonb), `tokens_used`, `created_at`.
 
 ## The /history page
 
-`app/history/page.tsx` features:
-- Search bar — filters on `input_preview` and `output_preview` (server-side ilike).
-- Tool filter dropdown — values match the `ToolHistoryTool` union.
-- Pagination — page-size constant in the page; uses Supabase `range()`.
-- Each row expands to show full preview + metadata + tokens used.
+- Signed-out visitors are redirected to `/signin?next=/history`.
+- `TOOL_META` maps each history name to label, link, icon and colours; it also feeds the tool filter `<Select>`. Unknown names fall back to a generic entry.
+- Search is debounced (300 ms) and runs server-side as `ilike` on both previews, with LIKE wildcards escaped and PostgREST `or()` delimiters neutralised.
+- `PAGE_SIZE = 20`, newest first, exact count, `range()` fetches one extra row to know if there is a next page.
+- Per-entry delete with an inline confirm (deletes by id and `user_id`).
+- **Multi-part runs:** long recordings are transcribed in parts and each part is its own row sharing `metadata.runId` with `metadata.part` / `metadata.parts`. `groupRows` folds consecutive parts of the same run into one card (earliest part as preview, tokens summed, "parts shown / total"), and delete removes all its ids.
+- Header has a "Browse tools" link to `/all-tools`; the empty state links to `/` (PlagiaAI).
 
-The "All Tools" filter option is the default (no filter applied).
+## Adding a tool to history
 
-## Common edits
+1. Add its name to `ToolHistoryTool` in `lib/server-history.ts`.
+2. Call `recordToolUse` after success in its route (never inside a try/catch that would fail the request).
+3. Add an entry to `TOOL_META` in `app/history/page.tsx`.
 
-- **Adding a tool to history:** add to `ToolHistoryTool`, call `recordToolUse` in its route, add a label to the `<Select>` in `/history`.
-- **Increasing the preview length:** edit `PREVIEW_MAX` in `lib/server-history.ts`. There is no need to re-truncate existing rows — the column is plain text.
-- **Adding a metadata field:** the `metadata` column is jsonb, so just include the new field in the call. The page renders `metadata` as a small object dump under the row.
+Raising `PREVIEW_MAX` only affects new rows.
