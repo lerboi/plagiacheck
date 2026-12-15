@@ -131,7 +131,7 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
   {
     name: "generate_infographic",
     description:
-      "Generate a deterministic SVG infographic from source content (title, intro, key stats, sections, conclusion are extracted automatically). Examples: \"turn this article into an infographic\", \"make a visual summary of this essay\", \"infographic of these stats\". For data charts use `generate_chart`; for a single cover image use `generate_thumbnail`. Costs image tokens (paid currency, separate from text tokens) The app shows the user a cost confirmation before it runs, so call it directly once the request is clear.",
+      "Generate a deterministic SVG infographic from source content (title, intro, key stats, sections, conclusion are extracted automatically). Examples: \"turn this article into an infographic\", \"make a visual summary of this essay\", \"infographic of these stats\". For data charts use `generate_chart`; for a single cover image use `generate_thumbnail`. Costs image tokens (paid currency, separate from text tokens). The app shows the user a cost confirmation before it runs, so call it directly once the request is clear.",
     parameters: {
       type: "object",
       properties: {
@@ -147,7 +147,7 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
   {
     name: "generate_chart",
     description:
-      "Generate an SVG chart, diagram, or visualization. Supports bar, line, pie, flowchart, mindmap, timeline, and comparison types — 'auto-detect' picks the best fit. Examples: \"bar chart of Q1-Q4 sales\", \"flowchart of the signup process\", \"mind map of productivity habits\", \"timeline of the moon landings\", \"compare React vs Vue vs Svelte\", \"pie chart of survey results\". Costs image tokens The app shows the user a cost confirmation before it runs, so call it directly once the request is clear.",
+      "Generate an SVG chart, diagram, or visualization. Supports bar, line, pie, flowchart, mindmap, timeline, and comparison types — 'auto-detect' picks the best fit. Examples: \"bar chart of Q1-Q4 sales\", \"flowchart of the signup process\", \"mind map of productivity habits\", \"timeline of the moon landings\", \"compare React vs Vue vs Svelte\", \"pie chart of survey results\". Costs image tokens. The app shows the user a cost confirmation before it runs, so call it directly once the request is clear.",
     parameters: {
       type: "object",
       properties: {
@@ -225,7 +225,7 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
   {
     name: "generate_thumbnail",
     description:
-      "Generate a 1200x630 SVG thumbnail / cover image with a title and styled gradient background. Examples: \"YouTube thumbnail for my new video about X\", \"blog header image titled X\", \"OG / social preview for my post\", \"cover image for this article\". Costs image tokens The app shows the user a cost confirmation before it runs, so call it directly once the request is clear.",
+      "Generate a thumbnail / cover image with a title, in one of five styles and four sizes (blog/OG 1200x630, YouTube 1280x720, square 1080x1080, portrait 1080x1350). Examples: \"YouTube thumbnail for my new video about X\", \"blog header image titled X\", \"OG / social preview for my post\", \"cover image for this article\". Costs image tokens. The app shows the user a cost confirmation before it runs, so call it directly once the request is clear.",
     parameters: {
       type: "object",
       properties: {
@@ -235,8 +235,13 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
         },
         style: {
           type: "string",
-          enum: ["modern", "minimal", "bold", "gradient"],
-          description: "Visual style of the thumbnail. Default 'modern'.",
+          enum: ["gradient", "minimal", "editorial", "tech", "playful"],
+          description: "Visual style: gradient (bold, saturated), minimal (light, quiet), editorial (serif, magazine), tech (dark with neon), playful (bright shapes). Default 'gradient'.",
+        },
+        size: {
+          type: "string",
+          enum: ["og", "youtube", "square", "portrait"],
+          description: "Output size. Use 'youtube' for YouTube thumbnails, 'square' for Instagram posts, 'portrait' for Instagram portrait or Pinterest, otherwise 'og' (blog header / social preview). Default 'og'.",
         },
       },
       required: ["title", "style"],
@@ -261,7 +266,7 @@ export function summarizeArgs(name: PlagiaAiToolName, args: Record<string, unkno
     case "generate_chart":
       return `Type: ${String(args.chart_type || "auto-detect")}`
     case "generate_thumbnail":
-      return `Style: ${String(args.style || "modern")}`
+      return `Style: ${String(args.style || "gradient")}${args.size ? ` · ${String(args.size)}` : ""}`
     case "image_to_text":
       return "Extract text from attached image"
     case "voice_to_essay": {

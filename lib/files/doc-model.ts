@@ -52,10 +52,27 @@ export function blocksFromMarkdown(md: string): Block[] {
       para = []
     }
   }
-  for (const raw of lines) {
-    const line = raw.trimEnd()
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trimEnd()
     if (!line.trim()) {
       flush()
+      continue
+    }
+    // GitHub-style table: a header row, a |---|:---:| separator, then rows.
+    if (line.includes("|") && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      flush()
+      const header = splitTableRow(line)
+      const rows: Run[][][] = [header.map((c) => inlineMarkdown(c))]
+      i += 2
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
+        const cells = splitTableRow(lines[i])
+        // Pad or trim to the header's width so every row lines up.
+        const fitted = Array.from({ length: header.length }, (_, k) => cells[k] ?? "")
+        rows.push(fitted.map((c) => inlineMarkdown(c)))
+        i++
+      }
+      i--
+      blocks.push({ type: "table", rows })
       continue
     }
     const h = /^(#{1,6})\s+(.*)$/.exec(line.trim())
@@ -76,6 +93,31 @@ export function blocksFromMarkdown(md: string): Block[] {
   }
   flush()
   return blocks
+}
+
+function isTableSeparator(line: string): boolean {
+  const cells = splitTableRow(line)
+  return cells.length > 0 && cells.every((c) => /^:?-{1,}:?$/.test(c.trim()))
+}
+
+/** Cells of one Markdown table row; outer pipes optional, \| keeps a literal pipe. */
+function splitTableRow(line: string): string[] {
+  let t = line.trim()
+  if (t.startsWith("|")) t = t.slice(1)
+  if (t.endsWith("|") && !t.endsWith("\\|")) t = t.slice(0, -1)
+  const cells: string[] = []
+  let cur = ""
+  for (let k = 0; k < t.length; k++) {
+    if (t[k] === "\\" && t[k + 1] === "|") {
+      cur += "|"
+      k++
+    } else if (t[k] === "|") {
+      cells.push(cur.trim())
+      cur = ""
+    } else cur += t[k]
+  }
+  cells.push(cur.trim())
+  return cells
 }
 
 /** **bold**, __bold__, *italic*, _italic_ -> runs. Unmatched markers stay literal. */

@@ -71,7 +71,7 @@ function speechErrorMessage(code: string): string {
   }
 }
 
-interface SpeechConfig {
+export interface SpeechConfig {
   text: string
   sentences: SentenceSpan[]
   voice: SpeechSynthesisVoice | null
@@ -79,7 +79,7 @@ interface SpeechConfig {
   pitch: number
 }
 
-interface Setters {
+export interface SpeechSetters {
   status: (s: SpeechStatus) => void
   sentence: (i: number) => void
   piece: (r: TextRange | null) => void
@@ -95,7 +95,7 @@ interface Setters {
  * cancels speech and remembers the position, because native pause is
  * unreliable across browsers.
  */
-function createEngine(cfg: MutableRefObject<SpeechConfig>, set: Setters) {
+export function createSpeechEngine(cfg: MutableRefObject<SpeechConfig>, set: SpeechSetters) {
   let session = 0
   let status: SpeechStatus = "idle"
   let sentence = -1
@@ -327,7 +327,7 @@ function createEngine(cfg: MutableRefObject<SpeechConfig>, set: Setters) {
   }
 }
 
-export type SpeechEngine = ReturnType<typeof createEngine>
+export type SpeechEngine = ReturnType<typeof createSpeechEngine>
 
 export function useSpeech(config: SpeechConfig) {
   const [status, setStatus] = useState<SpeechStatus>("idle")
@@ -341,7 +341,7 @@ export function useSpeech(config: SpeechConfig) {
   cfg.current = config
 
   const [engine] = useState(() =>
-    createEngine(cfg, {
+    createSpeechEngine(cfg, {
       status: setStatus,
       sentence: setSentence,
       piece: setPiece,

@@ -425,7 +425,9 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
     })
   }
 
-  const MAX_IMAGE_BYTES = 8 * 1024 * 1024 // 8 MB
+  // Photos are shrunk in the browser before sending (see prepareImageForOcr),
+  // so the source file can be large; the request itself stays small.
+  const MAX_IMAGE_BYTES = 40 * 1024 * 1024 // 40 MB
 
   const handleAttachClick = () => {
     setAttachmentError(null)
@@ -436,28 +438,21 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
     const file = e.target.files?.[0]
     e.target.value = "" // allow re-selecting the same file later
     if (!file) return
-    if (!file.type.startsWith("image/")) {
+    const { isImageFile } = await import("@/lib/files/image")
+    if (!isImageFile(file)) {
       setAttachmentError("Only image files can be attached.")
       return
     }
     if (file.size > MAX_IMAGE_BYTES) {
-      setAttachmentError("Image too large (max 8 MB).")
+      setAttachmentError("Image too large (max 40 MB).")
       return
     }
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => {
-          const result = reader.result
-          if (typeof result !== "string") return reject(new Error("Read failed"))
-          // result is data:<mime>;base64,<base64>
-          const comma = result.indexOf(",")
-          resolve(comma >= 0 ? result.slice(comma + 1) : result)
-        }
-        reader.onerror = () => reject(new Error("Read failed"))
-        reader.readAsDataURL(file)
-      })
-      setAttachedImage({ base64, mimeType: file.type, name: file.name })
+      // Downscale and re-encode large photos (and convert HEIC) so the chat
+      // request stays under the hosting body limit.
+      const { prepareImageForOcr } = await import("@/lib/visual/prepare-image")
+      const prepared = await prepareImageForOcr(file)
+      setAttachedImage({ base64: prepared.base64, mimeType: prepared.mimeType, name: file.name })
     } catch (err) {
       setAttachmentError(err instanceof Error ? err.message : "Couldn't read image")
     }
@@ -1237,7 +1232,7 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept="image/*,.heic,.heif"
               hidden
               onChange={handleFileSelected}
             />

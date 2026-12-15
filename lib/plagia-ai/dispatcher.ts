@@ -348,7 +348,7 @@ export async function dispatchTool(
       const r = await callJsonRoute(`${ctx.origin}/api/generate-image`, {
         text: args.title,
         tool: "thumbnail",
-        options: { style: args.style || "modern" },
+        options: { style: args.style || "gradient", ...(args.size ? { size: args.size } : {}) },
       }, ctx)
       if (!r.ok) return { ok: false, error: r.data?.error || `Thumbnail generator failed (${r.status})` }
       return {

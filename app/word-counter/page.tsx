@@ -23,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/voice/controls"
 import { useHandoff } from "@/hooks/use-handoff"
 import { cn } from "@/lib/utils"
+import { changeCase, type CaseMode } from "@/lib/voice/text-case"
 import {
   LONG_SENTENCE_WORDS,
   READING_WPM,
@@ -42,7 +43,6 @@ const MAX_SAVED_CHARS = 500_000
 const LARGE_TEXT = 20_000
 
 type GoalKind = "words" | "characters"
-type CaseMode = "upper" | "lower" | "sentence" | "title"
 
 const FAQ_ITEMS = [
   {
@@ -74,35 +74,6 @@ const FAQ_ITEMS = [
       "How often a word appears as a share of all words. Common words like \"the\" and \"and\" are left out unless you include them. Repeated two- and three-word phrases help you spot overused wording.",
   },
 ]
-
-const SMALL_WORDS = new Set(
-  "a an and as at but by en for from if in into nor of on onto or per so the to up via vs with yet".split(" "),
-)
-
-function changeCase(text: string, mode: CaseMode): string {
-  switch (mode) {
-    case "upper":
-      return text.toLocaleUpperCase()
-    case "lower":
-      return text.toLocaleLowerCase()
-    case "sentence":
-      return text
-        .toLocaleLowerCase()
-        .replace(/(^|[.!?]\s+|\n\s*)(["'“‘(]*)(\p{L})/gu, (_m, pre: string, quote: string, ch: string) => pre + quote + ch.toLocaleUpperCase())
-        .replace(/\bi\b/g, "I")
-    case "title": {
-      return text.replace(/[\p{L}\p{N}][\p{L}\p{N}'’]*/gu, (word, offset: number, whole: string) => {
-        const lower = word.toLocaleLowerCase()
-        const before = whole.slice(0, offset)
-        const atStart = !/[\p{L}\p{N}]/u.test(before) || /[.!?:\n]\s*$/.test(before)
-        const after = whole.slice(offset + word.length)
-        const atEnd = !/[\p{L}\p{N}]/u.test(after.split(/[.!?\n]/)[0] ?? "")
-        if (!atStart && !atEnd && SMALL_WORDS.has(lower)) return lower
-        return lower.charAt(0).toLocaleUpperCase() + lower.slice(1)
-      })
-    }
-  }
-}
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (

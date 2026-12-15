@@ -21,6 +21,11 @@ interface FileDropzoneProps {
   disabled?: boolean
   /** Hue for the accent glow while dragging. */
   hue?: number
+  /**
+   * Line under the drop area. Defaults to the in-browser privacy note; pass
+   * your own for tools that upload, or null to hide it.
+   */
+  note?: string | null
   className?: string
 }
 
@@ -55,6 +60,7 @@ export function FileDropzone({
   acceptPaste = false,
   disabled = false,
   hue = 217,
+  note = "Converted in your browser. Files never leave your device.",
   className,
 }: FileDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -194,10 +200,12 @@ export function FileDropzone({
           </span>
         ) : null}
       </button>
-      <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-        <Lock className="h-3 w-3" />
-        Converted in your browser. Files never leave your device.
-      </p>
+      {note ? (
+        <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+          <Lock className="h-3 w-3" />
+          {note}
+        </p>
+      ) : null}
     </div>
   )
 }
