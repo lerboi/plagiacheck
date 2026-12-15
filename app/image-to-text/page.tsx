@@ -133,7 +133,7 @@ const FAQ_ITEMS = [
   {
     question: "How much does it cost?",
     answer:
-      "One image token per image or PDF page. If a page fails or turns out to have no text, its token is refunded automatically. You can stop a long run at any time and continue later without paying twice for pages already read.",
+      "One image token per image or PDF page. If a page fails or turns out to have no text, its token is refunded automatically. You can stop a long run at any time and continue it, without paying again for pages already read.",
   },
   {
     question: "Are my images stored?",
@@ -461,10 +461,10 @@ export default function ImageToTextPage() {
     (it) =>
       !it.broken &&
       (it.status === "ready" || it.status === "error" || it.status === "stopped") &&
-      selectedPages(it) &&
+      (selectedPages(it)?.length ?? Infinity) <= MAX_PDF_PAGES &&
       pendingPages(it) > 0,
   )
-  const cost = runnable.reduce((sum, it) => sum + Math.min(pendingPages(it), MAX_PDF_PAGES), 0)
+  const cost = runnable.reduce((sum, it) => sum + pendingPages(it), 0)
 
   const runAll = () => void runQueue(runnable.map((it) => it.id))
 
@@ -537,6 +537,7 @@ export default function ImageToTextPage() {
             <div className="min-w-0 space-y-3">
               {locked ? (
                 <PdfPasswordPrompt
+                  key={locked.id}
                   fileName={locked.file.name}
                   incorrect={locked.wrongPassword}
                   busy={unlocking}
@@ -742,16 +743,22 @@ function FileRow({
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {item.status === "working" ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Reading" /> : null}
-          {!running && (item.status === "error" || item.status === "stopped") && pending > 0 && pages ? (
+          {!running && !item.broken && (item.status === "error" || item.status === "stopped") && pending > 0 && pages && pages.length <= MAX_PDF_PAGES ? (
             <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={onRetry}>
               <RotateCcw className="mr-1 h-3 w-3" />
-              {partial ? "Continue" : "Retry"}
+              {partial ? "Continue" : "Retry"} · {pending} token{pending === 1 ? "" : "s"}
             </Button>
           ) : null}
-          {!running && (item.status === "done" || item.status === "empty") ? (
-            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={onRedo} title="Read again with the current settings">
+          {!running && (item.status === "done" || item.status === "empty") && pages ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={onRedo}
+              title="Read again with the current settings"
+            >
               <RotateCcw className="mr-1 h-3 w-3" />
-              Redo
+              Redo · {pages.length} token{pages.length === 1 ? "" : "s"}
             </Button>
           ) : null}
           <Button

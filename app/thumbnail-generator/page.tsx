@@ -60,17 +60,17 @@ const FAQ_ITEMS = [
   {
     question: "How are the styles different?",
     answer:
-      "Bold gradient uses a saturated colour blend with big type. Minimal is light and quiet with plenty of space. Editorial pairs a serif headline with a colour panel, like a magazine. Dark tech puts neon accents on a dark grid. Playful uses bright colours and shapes.",
+      "Bold gradient uses a saturated color blend with big type. Minimal is light and quiet with plenty of space. Editorial pairs a serif headline with a color panel, like a magazine. Dark tech puts neon accents on a dark grid. Playful uses bright colors and shapes.",
   },
   {
-    question: "Can I change the text and colours after it's made?",
+    question: "Can I change the text and colors after it's made?",
     answer:
-      "Yes. Edit the title, subtitle, label and all four colours, and switch style or size. The preview updates as you type, and changes are free.",
+      "Yes. Edit the title, subtitle, label and all four colors, and switch style or size. The preview updates as you type, and changes are free.",
   },
   {
-    question: "Why does a colour look slightly different from what I picked?",
+    question: "Why does a color look slightly different from what I picked?",
     answer:
-      "When a colour combination would make the text hard to read, the background is darkened or lightened just enough to keep good contrast.",
+      "When a color combination would make the text hard to read, the background is darkened or lightened just enough to keep good contrast.",
   },
   {
     question: "Which file should I download?",
@@ -80,7 +80,7 @@ const FAQ_ITEMS = [
   {
     question: "How much does it cost?",
     answer:
-      "Each generation uses 2 image tokens and is refunded automatically if it fails. Editing text and colours, and switching style or size, are free.",
+      "Each generation uses 2 image tokens and is refunded automatically if it fails. Editing text and colors, and switching style or size, are free.",
   },
 ]
 
@@ -113,17 +113,17 @@ export default function ThumbnailGeneratorPage() {
   useHandoff((t) => setText(t.slice(0, MAX_CHARS)))
 
   const deferredText = useDeferredValue(text)
-  const previewSpec = useMemo(() => spec ?? sampleSpec(deferredText), [spec, deferredText])
-  const deferredSpec = useDeferredValue(previewSpec)
-
-  const svg = useMemo(() => (spec ? renderThumbnail(deferredSpec, { style, size }) : ""), [spec, deferredSpec, style, size])
+  const deferredSpec = useDeferredValue(spec)
+  const svg = useMemo(() => (deferredSpec ? renderThumbnail(deferredSpec, { style, size }) : ""), [deferredSpec, style, size])
+  // Style cards preview the current design, or the typed title before the first run.
+  const cardSpec = useMemo(() => deferredSpec ?? sampleSpec(deferredText), [deferredSpec, deferredText])
   const styleCards = useMemo(
     () =>
       THUMBNAIL_STYLES.map((s) => ({
         ...s,
-        src: svgDataUrl(renderThumbnail(deferredSpec, { style: s.value, size: "og" })),
+        src: svgDataUrl(renderThumbnail(cardSpec, { style: s.value, size: "og" })),
       })),
-    [deferredSpec],
+    [cardSpec],
   )
 
   const palette = sanitizePalette(spec?.palette)
@@ -178,7 +178,7 @@ export default function ThumbnailGeneratorPage() {
       <ToolPageHeader
         icon={ImagePlus}
         title="Thumbnail Generator"
-        description="Type a title or topic and get a cover image for a blog post, video or social post. Pick a style and size, then fine-tune the text and colours."
+        description="Type a title or topic and get a cover image for a blog post, video or social post. Pick a style and size, then fine-tune the text and colors."
         category="Image & Visual"
         iconColor="text-violet-500"
         iconBg="bg-violet-500/10 border-violet-500/20"
@@ -271,7 +271,7 @@ export default function ThumbnailGeneratorPage() {
           >
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
-              Picking colours and setting the type...
+              Picking colors and setting the type...
             </p>
           </div>
         ) : null}
@@ -315,7 +315,7 @@ export default function ThumbnailGeneratorPage() {
                 </div>
               </div>
               <div className={cn("mx-auto", size === "portrait" ? "max-w-md" : size === "square" ? "max-w-lg" : "")}>
-                <SvgPreview svg={svg} alt={`Thumbnail: ${spec.title}`} busy={running} />
+                {svg ? <SvgPreview svg={svg} alt={`Thumbnail: ${spec.title}`} busy={running} /> : null}
               </div>
               <ExportActions svg={svg} fileName={fileName} jpeg jpegBackground={palette.from} primaryScale={1} />
             </div>
@@ -363,7 +363,7 @@ export default function ThumbnailGeneratorPage() {
               </div>
 
               <div className="space-y-3 rounded-xl border border-border bg-card p-4">
-                <div className="text-xs font-medium text-muted-foreground">Colours</div>
+                <div className="text-xs font-medium text-muted-foreground">Colors</div>
                 <div className="grid grid-cols-2 gap-2">
                   {COLOR_FIELDS.map(({ key, label }) => (
                     <div key={key} className="space-y-1">
@@ -378,7 +378,7 @@ export default function ThumbnailGeneratorPage() {
                             setColor(key, e.target.value)
                             setHexDrafts((d) => ({ ...d, [key]: undefined }))
                           }}
-                          aria-label={`${label} colour picker`}
+                          aria-label={`${label} color picker`}
                           className="h-8 w-8 shrink-0 cursor-pointer rounded-md border border-border bg-transparent p-0.5"
                         />
                         <Input
@@ -410,7 +410,7 @@ export default function ThumbnailGeneratorPage() {
           steps={[
             { title: "Type a title", body: "Enter the exact title, or describe the topic and let a title be written for you." },
             { title: "Pick a look", body: "Choose one of five styles and the size for your platform. Switch freely afterwards." },
-            { title: "Tweak and download", body: "Edit the text and colours, then save a PNG, JPG or SVG." },
+            { title: "Tweak and download", body: "Edit the text and colors, then save a PNG, JPG or SVG." },
           ]}
         />
         <RelatedTools className="pt-2" title="More visual tools" slugs={["infographic-generator", "chart-generator", "image-converter"]} />

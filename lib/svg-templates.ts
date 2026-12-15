@@ -2,14 +2,14 @@
  * Deterministic SVG builders for the Chart, Infographic and Thumbnail tools.
  *
  * The AI only ever returns a JSON spec (labels, numbers, short text, hex
- * colours). Every visual decision is made here, so output is predictable and
+ * colors). Every visual decision is made here, so output is predictable and
  * text is always crisp. The module is pure (no DOM, no Node APIs, no network):
  * the API route renders the first version, and the tool pages import the same
- * functions to re-render after the user edits data, text, colours, layout or
+ * functions to re-render after the user edits data, text, colors, layout or
  * size, without another AI call.
  *
  * Safety: every string that reaches the markup goes through escapeXml, every
- * colour through normalizeHex, and every number through num(). Nothing from
+ * color through normalizeHex, and every number through num(). Nothing from
  * the model or the user is ever inserted as raw markup.
  */
 
@@ -257,7 +257,7 @@ export function fitText(text: string, o: FitOptions): FittedText {
 }
 
 // ============================================================================
-// Colour
+// Color
 // ============================================================================
 
 const HEX_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
@@ -316,7 +316,7 @@ function ensureContrast(fg: string, bg: string, min = 4.5): string {
   return contrastRatio(fg, bg) >= min ? fg : readableOn(bg)
 }
 
-/** Shift a colour darker or lighter until it reaches `min` contrast on `bg`. */
+/** Shift a color darker or lighter until it reaches `min` contrast on `bg`. */
 function adjustForContrast(color: string, bg: string, min = 3): string {
   if (contrastRatio(color, bg) >= min) return color
   const target = luminance(bg) > 0.4 ? "#000000" : "#ffffff"
@@ -697,7 +697,7 @@ export const CHART_PALETTES: Record<ChartPalette, { label: string; colors: strin
   vivid: { label: "Vivid", colors: ["#0ea5e9", "#8b5cf6", "#f59e0b", "#10b981", "#ef4444", "#6366f1", "#ec4899", "#14b8a6"] },
   muted: { label: "Muted", colors: ["#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948", "#b07aa1", "#ff9da7"] },
   accessible: {
-    label: "Colour-blind safe",
+    label: "Color-blind safe",
     colors: ["#0072b2", "#e69f00", "#009e73", "#cc79a7", "#56b4e9", "#d55e00", "#f0e442", "#999999"],
   },
   mono: { label: "Mono", colors: ["#1d4ed8", "#60a5fa", "#1e3a8a", "#93c5fd", "#3b82f6", "#172554", "#2563eb", "#bfdbfe"] },
@@ -760,7 +760,7 @@ function chartCtx(o: ChartRenderOptions = {}): ChartCtx {
   const theme: ChartTheme = o.theme === "dark" ? "dark" : "light"
   const paletteKey: ChartPalette = o.palette && CHART_PALETTES[o.palette] ? o.palette : "vivid"
   const c = CHART_COLORS[theme]
-  // Keep every series colour readable against the background.
+  // Keep every series color readable against the background.
   const pal = CHART_PALETTES[paletteKey].colors.map((col) => adjustForContrast(col, c.bg, 1.6))
   return { c, pal, showValues: o.showValues !== false }
 }
@@ -1078,7 +1078,7 @@ function renderPieChart(spec: DataChartSpec, ctx: ChartCtx): string {
   if (!slices.length) return emptyChart(spec.title, ctx, "A pie chart needs at least one positive value")
 
   const total = slices.reduce((s, d) => s + d.value, 0)
-  // Eight palette colours, then lighter tints; "Other" is always neutral.
+  // Eight palette colors, then lighter tints; "Other" is always neutral.
   const colorOf = (i: number) =>
     slices[i].other
       ? ctx.c.axis
@@ -1771,7 +1771,7 @@ function renderInfoSteps(spec: InfographicSpec, t: InfoTheme): string {
   return svgDoc(svg, W, y + 38, { title: spec.title, background: t.bg })
 }
 
-/** Render an infographic in one of the layouts and colour themes. */
+/** Render an infographic in one of the layouts and color themes. */
 export function renderInfographic(input: InfographicSpec, options: InfographicRenderOptions = {}): string {
   const spec = normalizeInfographicSpec(input) ?? { title: "Untitled" }
   const layout: InfographicLayout = INFOGRAPHIC_LAYOUTS.some((l) => l.value === options.layout) ? (options.layout as InfographicLayout) : "classic"
@@ -1810,7 +1810,7 @@ export const THUMBNAIL_STYLES: { value: ThumbnailStyle; label: string; hint: str
   { value: "minimal", label: "Minimal", hint: "Light, quiet, lots of space" },
   { value: "editorial", label: "Editorial", hint: "Serif headline, magazine feel" },
   { value: "tech", label: "Dark tech", hint: "Dark grid with a neon glow" },
-  { value: "playful", label: "Playful", hint: "Bright colours and shapes" },
+  { value: "playful", label: "Playful", hint: "Bright colors and shapes" },
 ]
 
 export const THUMBNAIL_SIZES: Record<ThumbnailSize, { width: number; height: number; label: string; hint: string }> = {
@@ -1916,7 +1916,7 @@ function kickerSize(ctx: ThumbCtx): number {
 
 /**
  * Nudge a background darker (for light text) or lighter (for dark text) until
- * large text reaches `min` contrast, so the chosen text colour stays usable.
+ * large text reaches `min` contrast, so the chosen text color stays usable.
  */
 function bgForText(bg: string, text: string, min = 3.2): string {
   if (contrastRatio(text, bg) >= min) return bg
@@ -1928,7 +1928,7 @@ function bgForText(bg: string, text: string, min = 3.2): string {
   return mixColors(bg, toward, 0.64)
 }
 
-/** Pick the title colour: the palette's text colour when it reads well, else ink or white. */
+/** Pick the title color: the palette's text color when it reads well, else ink or white. */
 function titleColor(pal: Required<ThumbnailPalette>, bgs: string[], min = 3): string {
   if (bgs.every((b) => contrastRatio(pal.text, b) >= min)) return pal.text
   const dark = bgs.reduce((m, b) => Math.min(m, contrastRatio(INK, b)), Infinity)

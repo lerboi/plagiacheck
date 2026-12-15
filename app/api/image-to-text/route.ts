@@ -131,6 +131,7 @@ export async function POST(req: Request) {
     const comma = base64.indexOf(",")
     base64 = comma >= 0 ? base64.slice(comma + 1) : ""
   }
+  if (/\s/.test(base64.slice(0, 200))) base64 = base64.replace(/\s+/g, "")
   if (!base64) return fail(400, "No image provided.")
   if (base64.length > MAX_BASE64_CHARS) {
     return fail(413, "This image is too large. Keep it under 8 MB, or resize it and try again.")

@@ -258,6 +258,19 @@ function isNumeric(cell: string): boolean {
   return cell !== "" && Number.isFinite(parseNumericValue(cell))
 }
 
+/** 1500-2199: a year used as a column or row label, e.g. "Quarter, 2024, 2025". */
+function isYear(cell: string): boolean {
+  return /^(1[5-9]|20|21)\d{2}$/.test(cell.trim())
+}
+
+/** Cells that read as labels: words, or years in a row whose other rows hold ordinary numbers. */
+function labelRow(row: string[], body: string[][]): boolean {
+  const cells = row.slice(1).filter(Boolean)
+  if (!cells.length) return false
+  if (cells.some((c) => !isNumeric(c))) return true
+  return cells.every(isYear) && body.some((r) => r.slice(1).some((c) => isNumeric(c) && !isYear(c)))
+}
+
 export interface PastedTable {
   draft?: ChartDraft
   error?: string
@@ -289,19 +302,19 @@ export function tableToDraft(text: string, chartType: DataChartType, title = "")
     rows.length >= 2 &&
     rows.length <= 1 + CHART_LIMITS.series &&
     width > rows.length + 1 &&
-    first.every((c) => !isNumeric(c)) &&
+    first.every((c) => !isNumeric(c) || isYear(c)) &&
     rows.slice(1).every((r) => r.slice(1).every((c) => !c || isNumeric(c)))
   ) {
     const named = rows.slice(1).every((r) => r[0] && !isNumeric(r[0]))
     const header = named ? first.slice(1) : first
     const body = rows.slice(1).map((r) => (named ? r.slice(1) : r))
     const series = named ? rows.slice(1).map((r) => r[0]) : body.map((_, i) => (body.length === 1 ? "Value" : `Series ${i + 1}`))
-    rows = [["", ...series], ...header.map((label, j) => [label, ...body.map((r) => r[j] ?? "")])]
+    rows = [[named ? first[0] : "", ...series], ...header.map((label, j) => [label, ...body.map((r) => r[j] ?? "")])]
     width = rows[0].length
   }
 
   const head = rows[0]
-  const hasHeader = head.slice(1).some((c) => c && !isNumeric(c)) || (head.slice(1).every((c) => !c) && rows.length > 1)
+  const hasHeader = labelRow(head, rows.slice(1)) || (head.slice(1).every((c) => !c) && rows.length > 1)
   let body = hasHeader ? rows.slice(1) : rows
   const seriesNames = hasHeader
     ? head.slice(1).map((c, j) => c || `Series ${j + 1}`)

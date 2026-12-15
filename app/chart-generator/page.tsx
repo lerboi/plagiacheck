@@ -115,7 +115,7 @@ const FAQ_ITEMS = [
   {
     question: "Can I change the chart after it's made?",
     answer:
-      "Yes. Edit the title, labels and values in the table under the preview, add or remove rows and series, switch between bar, line and pie, and change the colours or theme. The chart redraws as you type, and edits are free.",
+      "Yes. Edit the title, labels and values in the table under the preview, add or remove rows and series, switch between bar, line and pie, and change the colors or theme. The chart redraws as you type, and edits are free.",
   },
   {
     question: "Can I chart data from a spreadsheet?",
@@ -476,7 +476,7 @@ export default function ChartGeneratorPage() {
                 </div>
               </div>
 
-              <SvgPreview svg={svg} alt={`${TYPE_NAMES[draft.chartType]}: ${draft.title}`} busy={running} />
+              {svg ? <SvgPreview svg={svg} alt={`${TYPE_NAMES[draft.chartType]}: ${draft.title}`} busy={running} /> : null}
               {empty ? (
                 <p className="text-sm text-amber-600 dark:text-amber-400" role="status">
                   {draft.chartType === "pie"
@@ -591,7 +591,7 @@ export default function ChartGeneratorPage() {
                 />
                 <div className="space-y-1.5">
                   <label htmlFor="chart-palette" className="text-xs font-medium text-muted-foreground">
-                    Colours
+                    Colors
                   </label>
                   <Select value={palette} onValueChange={(v) => setPalette(v as ChartPalette)}>
                     <SelectTrigger id="chart-palette" className="h-9">
@@ -633,7 +633,7 @@ export default function ChartGeneratorPage() {
           className="mt-10"
           steps={[
             { title: "Describe or paste", body: "Write what to chart in plain words, or paste a table from a spreadsheet." },
-            { title: "Check and edit", body: "Fix any value or label in the table, switch chart types and pick colours. Edits are free." },
+            { title: "Check and edit", body: "Fix any value or label in the table, switch chart types and pick colors. Edits are free." },
             { title: "Download", body: "Save a sharp PNG for slides and documents, or an SVG that scales to any size." },
           ]}
         />

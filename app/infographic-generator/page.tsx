@@ -80,7 +80,7 @@ const FAQ_ITEMS = [
   {
     question: "Can I edit the infographic?",
     answer:
-      "Yes. Change the title, intro, key figures, sections and takeaway, reorder or remove sections, and switch layout or colours. The preview redraws as you type, and edits are free.",
+      "Yes. Change the title, intro, key figures, sections and takeaway, reorder or remove sections, and switch layout or colors. The preview redraws as you type, and edits are free.",
   },
   {
     question: "Which layout should I choose?",
@@ -95,7 +95,7 @@ const FAQ_ITEMS = [
   {
     question: "How much does it cost?",
     answer:
-      "Each infographic uses 2 image tokens. If the run fails or your text doesn't have enough to work with, the tokens are refunded automatically. Edits, layout and colour changes are free.",
+      "Each infographic uses 2 image tokens. If the run fails or your text doesn't have enough to work with, the tokens are refunded automatically. Edits, layout and color changes are free.",
   },
 ]
 
@@ -202,7 +202,7 @@ export default function InfographicGeneratorPage() {
       <ToolPageHeader
         icon={BarChart3}
         title="Infographic Generator"
-        description="Paste an article, essay or notes and get an infographic of the key points and figures. Edit any text, change the layout and colours, and download a PNG or SVG."
+        description="Paste an article, essay or notes and get an infographic of the key points and figures. Edit any text, change the layout and colors, and download a PNG or SVG."
         category="Image & Visual"
         iconColor="text-amber-500"
         iconBg="bg-amber-500/10 border-amber-500/20"
@@ -284,7 +284,7 @@ export default function InfographicGeneratorPage() {
             </div>
             <div className="space-y-1.5">
               <div id="theme-label" className="text-xs font-medium text-muted-foreground">
-                Colours
+                Colors
               </div>
               <div role="radiogroup" aria-labelledby="theme-label" className="grid grid-cols-4 gap-2 md:grid-cols-2">
                 {(Object.keys(INFOGRAPHIC_THEMES) as InfographicTheme[]).map((key) => {
@@ -362,7 +362,7 @@ export default function InfographicGeneratorPage() {
                 </div>
               </div>
               <div className="lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto lg:rounded-xl">
-                <SvgPreview svg={svg} alt={`Infographic: ${draft.title}`} busy={running} />
+                {svg ? <SvgPreview svg={svg} alt={`Infographic: ${draft.title}`} busy={running} /> : null}
               </div>
             </div>
 
@@ -506,7 +506,7 @@ export default function InfographicGeneratorPage() {
           className="mt-10"
           steps={[
             { title: "Paste your text", body: "An article, essay, report or notes. Import a PDF or Word file if you prefer." },
-            { title: "Pick a layout", body: "Classic, Cards or Steps, in one of four colour themes. Switch any time." },
+            { title: "Pick a layout", body: "Classic, Cards or Steps, in one of four color themes. Switch any time." },
             { title: "Edit and download", body: "Fix any wording or figure, then save a PNG or SVG." },
           ]}
         />

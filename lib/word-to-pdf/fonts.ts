@@ -12,14 +12,15 @@
  *   5. "?" as a last resort.
  * Every substitution in steps 4 and 5 is recorded so the UI can say so.
  *
- * Adding full Unicode support later: put these files in /public/fonts/ and
- * they are picked up automatically, only for documents that need them:
- *   /fonts/NotoSans-Regular.ttf   /fonts/NotoSans-Bold.ttf
- *   /fonts/NotoSans-Italic.ttf    /fonts/NotoSans-BoldItalic.ttf
- *   /fonts/NotoSerif-Regular.ttf  /fonts/NotoSerif-Bold.ttf
- *   /fonts/NotoSerif-Italic.ttf   /fonts/NotoSerif-BoldItalic.ttf
- * Only Regular is required; missing styles reuse it. Any TTF/OTF with the
- * needed glyphs works (e.g. a CJK font) as long as it keeps these names.
+ * The Unicode fonts are DejaVu Sans and DejaVu Serif, served from
+ * /public/fonts/ (licence in /public/fonts/DejaVu-LICENSE.txt). They cover
+ * Latin (including Central European and Vietnamese), Greek, Cyrillic and
+ * many symbols, and are fetched only for documents that need them. Only the
+ * Regular file is required; missing styles reuse it.
+ *
+ * Swapping fonts: test the new font with `embedFont(bytes, { subset: true })`
+ * and render the result in a second viewer first. fontkit's subsetter drops
+ * glyphs from some fonts (Noto Sans, for one), which leaves gaps in the PDF.
  */
 import { PDFDocument, StandardFonts, type PDFFont } from "pdf-lib"
 
@@ -36,8 +37,8 @@ const STANDARD: Record<Family, StandardFonts[]> = {
 }
 
 export const UNICODE_FONT_FILES: Record<Family, string[]> = {
-  sans: ["/fonts/NotoSans-Regular.ttf", "/fonts/NotoSans-Bold.ttf", "/fonts/NotoSans-Italic.ttf", "/fonts/NotoSans-BoldItalic.ttf"],
-  serif: ["/fonts/NotoSerif-Regular.ttf", "/fonts/NotoSerif-Bold.ttf", "/fonts/NotoSerif-Italic.ttf", "/fonts/NotoSerif-BoldItalic.ttf"],
+  sans: ["/fonts/DejaVuSans.ttf", "/fonts/DejaVuSans-Bold.ttf", "/fonts/DejaVuSans-Oblique.ttf", "/fonts/DejaVuSans-BoldOblique.ttf"],
+  serif: ["/fonts/DejaVuSerif.ttf", "/fonts/DejaVuSerif-Bold.ttf", "/fonts/DejaVuSerif-Italic.ttf", "/fonts/DejaVuSerif-BoldItalic.ttf"],
 }
 
 /** Returns font bytes, or null when the file isn't available. */
@@ -210,8 +211,14 @@ export function resetFontCache(): void {
 
 async function loadUnicode(family: Family, loader: FontLoader): Promise<(Uint8Array | null)[]> {
   unicodeCache[family] ??= (async () => {
-    const files = UNICODE_FONT_FILES[family]
-    const regular = await loader(files[0])
+    let files = UNICODE_FONT_FILES[family]
+    let regular = await loader(files[0])
+    // No serif Unicode font served: borrow the sans one for the characters
+    // the standard fonts lack, rather than dropping them.
+    if (!regular && family === "serif") {
+      files = UNICODE_FONT_FILES.sans
+      regular = await loader(files[0])
+    }
     if (!regular) return [null, null, null, null]
     const rest = await Promise.all(files.slice(1).map((f) => loader(f)))
     return [regular, ...rest]

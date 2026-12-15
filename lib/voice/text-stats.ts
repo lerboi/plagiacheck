@@ -497,9 +497,11 @@ export function phraseStats(text: string, n: 2 | 3, options: { limit?: number; m
 
 /** "45 s", "4 min", "1 h 12 min". */
 export function formatReadTime(seconds: number): string {
-  if (seconds <= 0) return "0 s"
-  if (seconds < 60) return `${seconds} s`
-  const minutes = Math.round(seconds / 60)
+  const s = Math.round(seconds)
+  if (!(s > 0)) return "0 s"
+  if (s < 60) return `${s} s`
+  const minutes = Math.round(s / 60)
   if (minutes < 60) return `${minutes} min`
-  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+  const rest = minutes % 60
+  return rest ? `${Math.floor(minutes / 60)} h ${rest} min` : `${minutes / 60} h`
 }

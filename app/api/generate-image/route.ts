@@ -186,11 +186,11 @@ const INFOGRAPHIC_SCHEMA = {
 }
 
 const STYLE_GUIDANCE: Record<ThumbnailStyle, string> = {
-  gradient: "Bold gradient: two saturated colours that blend well; text colour must read on both.",
+  gradient: "Bold gradient: two saturated colors that blend well; text color must read on both.",
   minimal: "Minimal: the background is drawn light, so pick one strong, dark-ish accent as 'from' and a related shade as 'to'; text should be a near-black or a deep tone of the accent.",
-  editorial: "Editorial: muted, classy colours (ink, burgundy, forest, navy, ochre). 'from' is the colour panel; text is dark.",
-  tech: "Dark tech: the background is drawn near-black, so pick neon-like 'from', 'to' and 'accent' colours (cyan, violet, lime, magenta) that glow on dark; text is white.",
-  playful: "Playful: bright, cheerful colours (coral, sunflower, sky, mint, grape); text must read on 'from'.",
+  editorial: "Editorial: muted, classy colors (ink, burgundy, forest, navy, ochre). 'from' is the color panel; text is dark.",
+  tech: "Dark tech: the background is drawn near-black, so pick neon-like 'from', 'to' and 'accent' colors (cyan, violet, lime, magenta) that glow on dark; text is white.",
+  playful: "Playful: bright, cheerful colors (coral, sunflower, sky, mint, grape); text must read on 'from'.",
 }
 
 function thumbnailSystem(style: ThumbnailStyle, size: ThumbnailSize): string {
@@ -201,11 +201,11 @@ Fields:
 - title: the main headline. If the user gave a title, keep their wording (fix only obvious typos). Otherwise write a clear, specific title, at most 60 characters.
 - subtitle: an optional supporting line, at most 70 characters. Use an empty string if it adds nothing.
 - vibe: one or two words for a small label above the title, such as GUIDE, TUTORIAL, CASE STUDY, NEWS, REVIEW, or the topic area.
-- palette: { from, to, text, accent }, all as #rrggbb hex colours. from and to must differ. text must be readable on the background.
+- palette: { from, to, text, accent }, all as #rrggbb hex colors. from and to must differ. text must be readable on the background.
 
 Style: ${STYLE_GUIDANCE[style]}
 
-Choose colours that suit the topic. Write in the same language as the user's text. No emojis.`
+Choose colors that suit the topic. Write in the same language as the user's text. No emojis.`
 }
 
 const THUMBNAIL_SCHEMA = {

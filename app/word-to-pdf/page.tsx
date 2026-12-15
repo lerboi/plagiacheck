@@ -64,7 +64,7 @@ const FAQ_ITEMS = [
   {
     question: "Why were some characters replaced?",
     answer:
-      "The built-in PDF fonts cover Western European languages plus Greek letters and common maths symbols. Accented letters outside that set are shown without the accent, and scripts such as Cyrillic, Arabic or Chinese aren't supported yet. You'll see a note after converting listing exactly which characters were replaced.",
+      "Latin-script languages (including Polish, Czech, Turkish and Vietnamese), Greek and Cyrillic are fully supported. Scripts such as Arabic, Hebrew, Chinese, Japanese or Korean, and emoji, aren't supported yet. If any character can't be shown, you'll see a note after converting listing exactly which ones were replaced.",
   },
 ]
 
@@ -503,8 +503,8 @@ function ReplacedNotice({ replaced }: { replaced: [string, string][] }) {
   return (
     <Notice title="Some characters were simplified">
       <p>
-        The built-in PDF fonts don&apos;t include {replaced.length === 1 ? "one character" : `${replaced.length} characters`} in this document.
-        {unknown ? " Ones with no close match, such as Cyrillic or Chinese letters, show as ?." : " They were swapped for the closest match."}
+        The PDF fonts don&apos;t include {replaced.length === 1 ? "one character" : `${replaced.length} characters`} in this document.
+        {unknown ? " Ones with no close match, such as Chinese or Arabic letters, show as ?." : " They were swapped for the closest match."}
       </p>
       <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Replaced characters">
         {shown.map(([from, to]) => (
