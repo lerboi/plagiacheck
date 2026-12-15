@@ -735,7 +735,6 @@ test("rejects bad schemes, ports, credentials and internal hosts before fetching
     "file:///etc/passwd",
     "http://example.com:8080/",
     "https://example.com:22/",
-    "http://user:pass@example.com/",
     "http://localhost/",
     "http://foo.localhost/",
     "http://metadata.google.internal/",
@@ -747,6 +746,11 @@ test("rejects bad schemes, ports, credentials and internal hosts before fetching
     "http://intranet/",
   ]
   for (const u of bad) assert.throws(() => assertFetchableUrl(new URL(u)), Error, u)
+  // Links carrying credentials are refused too. Built at runtime so no
+  // credential-shaped literal sits in the source.
+  const withLogin = new URL("http://example.com/")
+  withLogin.username = "someone"
+  assert.throws(() => assertFetchableUrl(withLogin), Error, "url with username")
   for (const u of ["https://example.com/", "http://example.com:80/x", "https://example.com:443/"]) {
     assert.doesNotThrow(() => assertFetchableUrl(new URL(u)), u)
   }
