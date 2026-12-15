@@ -90,6 +90,8 @@ export function useCitationStore() {
 
   const clearProject = useCallback(() => updateProject(project.id, (p) => ({ ...p, items: [] })), [project.id, updateProject])
 
+  const restoreItems = useCallback((projectId: string, items: Citation[]) => updateProject(projectId, (p) => ({ ...p, items })), [updateProject])
+
   const createProject = useCallback((name: string, style: StyleId): string => {
     const p = emptyProject(name, style)
     setStore((s) => ({ ...s, activeId: p.id, projects: [...s.projects, p] }))
@@ -126,6 +128,7 @@ export function useCitationStore() {
     restoreCitation,
     moveCitation,
     clearProject,
+    restoreItems,
     createProject,
     renameProject,
     deleteProject,

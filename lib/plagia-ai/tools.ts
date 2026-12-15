@@ -10,7 +10,7 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
   {
     name: "paraphrase",
     description:
-      "Rewrite text in different words while preserving meaning. Use when the user wants the same content phrased differently, more formal, more casual, simpler, or more academic. Examples: \"rewrite this paragraph\", \"reword this\", \"make this more formal\", \"academic version of this sentence\", \"say this differently\". Do NOT use when the user says their text 'sounds like AI' or wants to evade AI detectors — that's `humanize`. Costs text tokens.",
+      "Rewrite text in different words while preserving meaning. Use when the user wants the same content phrased differently, more formal, more casual, simpler, or more academic. Examples: \"rewrite this paragraph\", \"reword this\", \"make this more formal\", \"academic version of this sentence\", \"say this differently\". Do NOT use when the user says their text 'sounds like AI' or reads robotic — that's `humanize`. Costs text tokens.",
     parameters: {
       type: "object",
       properties: {
@@ -59,7 +59,7 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
   {
     name: "humanize",
     description:
-      "Rewrite AI-generated text to sound more human and less robotic. Use ONLY when the user explicitly indicates their text was AI-written or sounds AI-generated. Examples: \"this sounds like AI, fix it\", \"make this sound human\", \"remove AI tells from this text\", \"help me pass an AI detector\", \"my GPT-written essay needs to sound natural\". Do NOT use for general rewriting (use `paraphrase`) or just making text more formal (use `paraphrase` with mode='formal'). Costs text tokens.",
+      "Rewrite AI-generated text to sound more human and less robotic. Use ONLY when the user explicitly indicates their text was AI-written or sounds AI-generated. Examples: \"this sounds like AI, fix it\", \"make this sound human\", \"remove AI tells from this text\", \"my GPT-written essay needs to sound natural\". Do NOT use for general rewriting (use `paraphrase`) or just making text more formal (use `paraphrase` with mode='formal'). Costs text tokens.",
     parameters: {
       type: "object",
       properties: {
@@ -69,7 +69,7 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
         },
         tone: {
           type: "string",
-          enum: ["casual", "professional", "academic", "creative", "friendly"],
+          enum: ["casual", "professional", "academic", "creative", "friendly", "persuasive"],
           description: "The target tone of the humanized output.",
         },
         level: {

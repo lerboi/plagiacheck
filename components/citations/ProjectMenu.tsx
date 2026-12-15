@@ -30,6 +30,8 @@ export function ProjectMenu({ projects, active, onSwitch, onCreate, onRename, on
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(active.name)
   const inputRef = useRef<HTMLInputElement>(null)
+  // When a menu item starts renaming, keep focus in the name field instead of returning it to the trigger.
+  const keepFocus = useRef(false)
 
   useEffect(() => {
     if (renaming) {
@@ -39,6 +41,7 @@ export function ProjectMenu({ projects, active, onSwitch, onCreate, onRename, on
   }, [renaming])
 
   const startRename = (current: string) => {
+    keepFocus.current = true
     setName(current)
     setRenaming(true)
   }
@@ -81,7 +84,16 @@ export function ProjectMenu({ projects, active, onSwitch, onCreate, onRename, on
           <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-60">
+      <DropdownMenuContent
+        align="start"
+        className="w-60"
+        onCloseAutoFocus={(e) => {
+          if (keepFocus.current) {
+            e.preventDefault()
+            keepFocus.current = false
+          }
+        }}
+      >
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Your lists (saved in this browser)</DropdownMenuLabel>
         {projects.map((p) => (
           <DropdownMenuItem key={p.id} onSelect={() => onSwitch(p.id)} className="gap-2">

@@ -572,8 +572,9 @@ function measureParagraph(block: ParagraphBlock, box: Box, env: Env, ctx: Ctx, m
     keepNext: st.keepNext && !blank,
     group: n > 1 ? { i, n } : undefined,
     draw: (t, left, top) => {
-      drawLine(t, line, left + box.x, top)
+      // Marker first so copied / extracted text reads "1. Item", not "Item1.".
       if (i === 0 && marker) drawMarker(t, marker, left + box.x + marker.dx, top - line.asc, st, env)
+      drawLine(t, line, left + box.x, top)
     },
   }))
   if (frags.length && block.props.breakBefore) frags[0].breakBefore = true
@@ -821,14 +822,15 @@ function measureTable(table: TableBlock, box: Box, env: Env, ctx: Ctx): Measured
       const cells = (byRow.get(r) ?? []).map((p) => ({ ...layoutCell(p.blocks, spanW(p), env, cellCtx(p)), x: box.x + colX[p.col] }))
       frags.push(rowFrag(cells, minRowH))
     } else {
+      const start = r
       const heights = groupRows.map(() => minRowH)
       const laid = groupRows.flatMap((i) => (byRow.get(i) ?? []).map((p) => ({ p, c: { ...layoutCell(p.blocks, spanW(p), env, cellCtx(p)), x: box.x + colX[p.col] } })))
-      for (const { p, c } of laid) if (p.rowSpan === 1) heights[p.row - r] = Math.max(heights[p.row - r], c.contentH + CELL_PAD_Y * 2)
+      for (const { p, c } of laid) if (p.rowSpan === 1) heights[p.row - start] = Math.max(heights[p.row - start], c.contentH + CELL_PAD_Y * 2)
       for (const { p, c } of laid) {
         if (p.rowSpan === 1) continue
-        const have = heights.slice(p.row - r, p.row - r + p.rowSpan).reduce((a, b) => a + b, 0)
+        const have = heights.slice(p.row - start, p.row - start + p.rowSpan).reduce((a, b) => a + b, 0)
         const need = c.contentH + CELL_PAD_Y * 2
-        if (need > have) heights[p.row - r + p.rowSpan - 1] += need - have
+        if (need > have) heights[p.row - start + p.rowSpan - 1] += need - have
       }
       const total = heights.reduce((a, b) => a + b, 0)
       if (total > env.contentH * 0.9) {
@@ -844,8 +846,8 @@ function measureTable(table: TableBlock, box: Box, env: Env, ctx: Ctx): Measured
           before: 0,
           draw: (t, left, top) => {
             for (const { p, c } of laid) {
-              const y = top - tops[p.row - r]
-              const h = heights.slice(p.row - r, p.row - r + p.rowSpan).reduce((a, b) => a + b, 0)
+              const y = top - tops[p.row - start]
+              const h = heights.slice(p.row - start, p.row - start + p.rowSpan).reduce((a, b) => a + b, 0)
               drawCellBorder(t, left + c.x, y, c.w, h)
               for (const it of c.items) it.frag.draw(t, left + c.x + CELL_PAD_X, y - CELL_PAD_Y - it.y)
             }
@@ -1000,6 +1002,13 @@ async function paginate(
     return h
   }
 
+  /** The rest of a split row keeps its table's repeating header. */
+  const carry = (from: Frag, rest: Frag): Frag => {
+    rest.repeat = from.repeat
+    rest.before = 0
+    return rest
+  }
+
   fresh(false)
   let pending = false
   for (let i = 0; i < frags.length; i++) {
@@ -1036,7 +1045,7 @@ async function paginate(
             if (parts) {
               place(parts[0], 0)
               fresh()
-              f = parts[1]
+              f = carry(f, parts[1])
               continue
             }
           }
@@ -1067,7 +1076,7 @@ async function paginate(
           if (parts) {
             place(parts[0], gap)
             fresh()
-            f = parts[1]
+            f = carry(f, parts[1])
             continue
           }
           fresh()
@@ -1078,7 +1087,7 @@ async function paginate(
         if (parts) {
           place(parts[0], 0)
           fresh()
-          f = parts[1]
+          f = carry(f, parts[1])
           continue
         }
       }
