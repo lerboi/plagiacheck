@@ -353,6 +353,7 @@ export default function VoiceToEssayPage() {
                 fileName={fileSlug(result.title)}
                 markdown={essayMarkdown}
                 docTitle={essayMarkdown ? undefined : result.title}
+                excludeTargets={["/voice-to-essay"]}
               />
             </div>
             <div className="space-y-3 p-4 sm:p-6">

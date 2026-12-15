@@ -325,7 +325,7 @@ export default function AudioSummarizerPage() {
                   <ImportTextButton onText={(t) => setTranscript((x) => joinText(x, t))} disabled={busy} />
                   {transcript.trim() && !busy ? (
                     <>
-                      <ResultActions text={transcript} fileName="transcript" docTitle="Transcript" />
+                      <ResultActions text={transcript} fileName="transcript" docTitle="Transcript" excludeTargets={["/audio-summarizer"]} />
                       <Button
                         variant="ghost"
                         size="sm"
@@ -445,7 +445,7 @@ export default function AudioSummarizerPage() {
                   </span>
                 ) : null}
               </div>
-              <ResultActions text={markdown} fileName={fileSlug(summary.title)} markdown />
+              <ResultActions text={markdown} fileName={fileSlug(summary.title)} markdown excludeTargets={["/audio-summarizer"]} />
             </header>
 
             <div className="space-y-6 px-4 py-5 sm:px-6">

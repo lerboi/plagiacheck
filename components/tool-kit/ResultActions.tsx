@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -18,23 +19,53 @@ import { copyToClipboard, downloadBlob, downloadText } from "@/lib/files/downloa
 import { stageHandoff } from "@/lib/handoff"
 import { cn } from "@/lib/utils"
 
-/** Tools that accept text handed over from another tool. */
-export const SEND_TARGETS = [
-  { href: "/plagiarism-checker", label: "Plagiarism Checker" },
-  { href: "/ai-detector", label: "AI Detector" },
-  { href: "/grammar-checker", label: "Grammar Checker" },
-  { href: "/paraphraser", label: "Paraphraser" },
-  { href: "/ai-humanizer", label: "AI Humanizer" },
-  { href: "/summarizer", label: "Summarizer" },
-  { href: "/word-counter", label: "Word Counter" },
-  { href: "/flashcards", label: "Flashcard Generator" },
-  { href: "/quiz-generator", label: "Quiz Generator" },
-  { href: "/essay-outliner", label: "Essay Outliner" },
-  { href: "/concept-explainer", label: "Concept Explainer" },
-  { href: "/infographic-generator", label: "Infographic Generator" },
-  { href: "/chart-generator", label: "Chart Generator" },
-  { href: "/text-to-speech", label: "Text to Speech" },
-] as const
+interface SendTarget {
+  href: string
+  label: string
+}
+
+/** Tools that accept text handed over from another tool, grouped for the "Use in" menu. */
+export const SEND_TARGET_GROUPS: readonly { label: string; targets: readonly SendTarget[] }[] = [
+  {
+    label: "Check",
+    targets: [
+      { href: "/plagiarism-checker", label: "Plagiarism Checker" },
+      { href: "/ai-detector", label: "AI Detector" },
+      { href: "/grammar-checker", label: "Grammar Checker" },
+      { href: "/word-counter", label: "Word Counter" },
+    ],
+  },
+  {
+    label: "Rewrite",
+    targets: [
+      { href: "/paraphraser", label: "Paraphraser" },
+      { href: "/ai-humanizer", label: "AI Humanizer" },
+      { href: "/summarizer", label: "Summarizer" },
+      { href: "/voice-to-essay", label: "Voice to Essay" },
+      { href: "/audio-summarizer", label: "Audio Summarizer" },
+    ],
+  },
+  {
+    label: "Study",
+    targets: [
+      { href: "/flashcards", label: "Flashcard Generator" },
+      { href: "/quiz-generator", label: "Quiz Generator" },
+      { href: "/essay-outliner", label: "Essay Outliner" },
+      { href: "/concept-explainer", label: "Concept Explainer" },
+    ],
+  },
+  {
+    label: "Visualise and listen",
+    targets: [
+      { href: "/infographic-generator", label: "Infographic Generator" },
+      { href: "/chart-generator", label: "Chart Generator" },
+      { href: "/thumbnail-generator", label: "Thumbnail Generator" },
+      { href: "/text-to-speech", label: "Text to Speech" },
+    ],
+  },
+]
+
+export const SEND_TARGETS: readonly SendTarget[] = SEND_TARGET_GROUPS.flatMap((g) => g.targets)
 
 interface ResultActionsProps {
   /** The text to copy / download / send. */
@@ -94,7 +125,11 @@ export function ResultActions({
     }
   }
 
-  const targets = SEND_TARGETS.filter((t) => !excludeTargets.includes(t.href))
+  const groups = SEND_TARGET_GROUPS.map((g) => ({
+    label: g.label,
+    targets: g.targets.filter((t) => !excludeTargets.includes(t.href)),
+  })).filter((g) => g.targets.length > 0)
+  const targets = groups.flatMap((g) => g.targets)
 
   return (
     <div className={cn("flex flex-wrap items-center gap-1", className)}>
@@ -136,19 +171,26 @@ export function ResultActions({
               <ChevronDown className="ml-0.5 h-3 w-3 opacity-60" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
+          <DropdownMenuContent align="end" className="w-56 max-h-[min(30rem,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto">
             <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Open this text in…</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {targets.map((t) => (
-              <DropdownMenuItem
-                key={t.href}
-                onSelect={() => {
-                  stageHandoff(t.href, text)
-                  router.push(t.href)
-                }}
-              >
-                {t.label}
-              </DropdownMenuItem>
+            {groups.map((g) => (
+              <DropdownMenuGroup key={g.label}>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="py-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/80">
+                  {g.label}
+                </DropdownMenuLabel>
+                {g.targets.map((t) => (
+                  <DropdownMenuItem
+                    key={t.href}
+                    onSelect={() => {
+                      stageHandoff(t.href, text)
+                      router.push(t.href)
+                    }}
+                  >
+                    {t.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
             ))}
           </DropdownMenuContent>
         </DropdownMenu>

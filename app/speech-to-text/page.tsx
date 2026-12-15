@@ -406,7 +406,7 @@ export default function SpeechToTextPage() {
                 onChange={setTidyAction}
                 options={[
                   { value: "clean", label: "Clean up", hint: "Remove fillers and repeats, fix punctuation" },
-                  { value: "format", label: "Format", hint: "Also add paragraphs and headings" },
+                  { value: "format", label: "Format", hint: "Add punctuation and paragraphs, keep every word" },
                 ]}
               />
               {hasTranscript ? (

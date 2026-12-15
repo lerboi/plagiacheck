@@ -6,7 +6,7 @@ import { ClosingCta, HowItWorks, PrivacyBand } from "@/components/home/HomeSecti
 import { HOME_FAQ } from "@/components/home/home-faq"
 
 export const metadata: Metadata = {
-  title: "Plagiacheck — AI plagiarism checker, paraphraser, summarizer & 12 more writing tools",
+  title: "Plagiacheck — AI plagiarism checker, paraphraser, study tools and file converters",
   description:
     "One chat for your writing: plagiarism checks against web sources, paraphrasing, summaries, AI detection and grammar, plus free PDF and image converters, flashcards, quizzes and citations.",
   alternates: { canonical: "/" },
