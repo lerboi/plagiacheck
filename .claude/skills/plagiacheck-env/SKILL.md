@@ -1,107 +1,84 @@
 ---
 name: plagiacheck-env
-description: Every environment variable Plagiacheck uses, including the two coexisting Supabase configurations (modern URL/ANON_KEY vs. legacy URL2/SUPABASE_KEY), Google Gemini, Stripe, and CORS settings. Use when the user asks about env vars, .env setup, missing env, what to set in Vercel, the URL2 suffix, or production deployment.
+description: Every environment variable Plagiacheck uses. The modern Supabase pair (NEXT_PUBLIC_SUPABASE_URL / ANON_KEY) plus the server-only SUPABASE_SERVICE_ROLE_KEY for history writes, the legacy pair (NEXT_PUBLIC_SUPABASE_URL2 / SUPABASE_KEY) used only by payment routes, the GEMINI_* variables read by lib/ai (API key, default, vision and search model overrides), Stripe variables, and the ALLOWED_ORIGIN CORS list in middleware.ts. Use when the user asks about env vars, .env setup, missing configuration, what to set in Vercel, the URL2 suffix, "AI service not configured", history not saving, CORS errors or production deployment.
 ---
 
 # Plagiacheck Environment Variables
 
-Two Supabase clients, one Google Gemini key, one Stripe, one custom secret, one CORS knob.
+Never commit values. Locally they live in `.env.local` (git-ignored); in production in Vercel, Project, Settings, Environment Variables.
 
-## Required for the app to function
+## App and tools
 
-| Variable | Used by | Purpose |
+| Variable | Read by | Purpose |
 |----------|---------|---------|
-| `NEXT_PUBLIC_SUPABASE_URL` | `lib/server-auth.ts`, `lib/server-tokens.ts`, `lib/server-history.ts`, all client code | **Modern** Supabase URL — used by tool API routes, auth, token deduction, history |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Same as above | Anon key for the modern client |
-| `NEXT_PUBLIC_SUPABASE_URL2` | `app/api/webhook/stripe/route.js`, `app/api/paymentstuff/*`, `app/api/Redirect/*` | **Legacy** Supabase URL — payments + webhook only |
-| `SUPABASE_KEY` | Same legacy clients | Service-role-equivalent key for the legacy client |
-| `GEMINI_API_KEY` | `lib/ai/gemini.ts`, used by every AI route (`/api/ai-tools`, `/api/check-plagiarism`, `/api/voice-tools`, `/api/speech-to-text`, `/api/image-to-text`, `/api/generate-image`, `/api/plagia-ai`) | Google Gemini auth. The `@google/genai` SDK also accepts `GOOGLE_API_KEY`; we standardise on `GEMINI_API_KEY` |
-| `GEMINI_MODEL` | Same | Optional override; defaults to `gemini-3.5-flash-lite` |
-| `GEMINI_VISION_MODEL` | `/api/image-to-text` | Optional override for OCR; defaults to whatever `GEMINI_MODEL` resolves to |
-| `STRIPE_SECRET_KEY` | Webhook + `paymentstuff/*` + `create-checkout-session` | Server-side Stripe API |
-| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | `app/pricing/page.tsx` (loadStripe) | Client-side Stripe.js init |
+| `NEXT_PUBLIC_SUPABASE_URL` | `lib/server-auth.ts`, `lib/server-tokens.ts`, `lib/server-history.ts`, `/api/plagia-ai`, `/api/billing-data`, `/api/billing-portal`, client auth helpers | Modern Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Same | Anon key for the modern client (RLS applies) |
+| `SUPABASE_SERVICE_ROLE_KEY` | `lib/server-history.ts` only | Server-only. Lets `recordToolUse` insert into `tool_history` (RLS has no insert policy). Without it history writes fail silently. Never prefix with `NEXT_PUBLIC_` |
+| `GEMINI_API_KEY` | `lib/ai/gemini.ts` | Required for every AI feature. `GOOGLE_API_KEY` is accepted as a fallback name; standardise on `GEMINI_API_KEY` |
+| `GEMINI_MODEL` | `lib/ai/gemini.ts` | Optional. Overrides the default text model for all calls |
+| `GEMINI_VISION_MODEL` | `lib/ai/gemini.ts` | Optional. Used for any call that carries media (OCR, audio). Falls back to `GEMINI_MODEL` / the default |
+| `GEMINI_SEARCH_MODEL` | `lib/ai/gemini.ts` | Optional. Used by `ai.search()` (Google Search grounding, used by the plagiarism checker's web search). Falls back to the default model |
+| `ALLOWED_ORIGIN` | `middleware.ts` | Optional comma-separated list of origins allowed to call `/api/*` cross-origin. Default is the production origin `https://www.plagiacheck.online`. `localhost` / `127.0.0.1` are always allowed. Same-origin calls never need it |
 
-## Optional / situational
+Model ids live only in `lib/ai/gemini.ts` (`DEFAULT_MODEL`). If a model is retired, calls fail with NOT_FOUND and the adapter logs "set GEMINI_MODEL": set the env var rather than editing code.
+
+## Payments (restricted area)
+
+Used only by the payment and billing routes. See `plagiacheck-payments` before touching anything that reads them.
 
 | Variable | Purpose |
 |----------|---------|
-| `API_SECRET_KEY` | Used by `/api/paymentstuff/create-prompt-payment-a` to generate the SHA256 verification token stored in `OneTimeToken` |
-| `ALLOWED_ORIGIN` | CORS allowed-origin override in `middleware.ts`. If absent, defaults to `*` |
+| `NEXT_PUBLIC_SUPABASE_URL2` | Legacy Supabase URL for payment routes |
+| `SUPABASE_KEY` | Legacy elevated key for payment routes |
+| `STRIPE_SECRET_KEY` | Server-side Stripe API (checkout, billing portal, payment routes) |
+| `STRIPE_SECRET_KEY_TEST`, `STRIPE_MODE` | Test-mode switch used by one payment route |
+| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signature check |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Stripe.js on `/pricing` |
+| `API_SECRET_KEY` | Checkout verification token (`utils/generateCheckoutToken.ts`) |
+| `DISCORD_API_KEY` | Purchase notifications from payment redirect routes |
 
-## Google Gemini: free-tier caveats worth knowing
+### Why two Supabase sets?
 
-The provider lives behind `lib/ai`; `lib/ai/gemini.ts` is the only file that
-touches the SDK. Three things about the FREE tier that are not obvious:
+Historical. Payment code was written against `URL2` + `SUPABASE_KEY` and is locked, so it was never migrated. Everything newer uses the standard pair. In production both usually point at the same project with different keys. New code always uses `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` (and the service-role key only on the server, only where RLS requires it).
 
-1. **Model choice is about the daily cap, not quality.** The full Flash models
-   (`gemini-3.8-flash` and siblings) are capped around **20 requests per day**
-   on the free tier — a development allowance, not something a live product can
-   run on. The Lite line is the one with a usable daily quota, which is why the
-   default is `gemini-3.5-flash-lite`. Treat the widely-quoted ~500 req/day as
-   a planning floor: Google no longer publishes per-model free-tier numbers,
-   and the only authoritative figure for a given key is the (sign-in gated)
-   <https://aistudio.google.com/rate-limit>.
+## Checklist
 
-2. **Free-tier prompts are used to improve Google's products.** The paid tier
-   opts out; the free tier does not (the exception is EEA/Switzerland/UK, where
-   the paid-services data terms govern the unpaid quota too). For a plagiarism
-   and AI-detection product, where users paste unpublished academic work, this
-   is a privacy question to settle before production, and `/privacy` would need
-   to reflect it.
+```
+# Required for tools, auth, tokens
+NEXT_PUBLIC_SUPABASE_URL
+NEXT_PUBLIC_SUPABASE_ANON_KEY
+GEMINI_API_KEY
 
-3. **Google's API terms require Paid Services for EEA / Swiss / UK users.**
-   Plagiacheck is a public site, so serving those visitors on the free tier
-   would be a terms violation regardless of how much quota is left. The free
-   tier is fine for development and evaluation; production needs billing
-   enabled. Enabling billing also resolves caveat 2.
+# Strongly recommended (history)
+SUPABASE_SERVICE_ROLE_KEY
 
-Quota exhaustion surfaces as HTTP 429 `RESOURCE_EXHAUSTED`; the adapter
-relabels it so it is obvious in the logs. Daily quota resets at midnight
-Pacific. If a model id is ever retired the call fails with NOT_FOUND — set
-`GEMINI_MODEL` rather than editing code. Avoid `gemini-2.5-flash-lite`: it
-looks like a higher-quota free option but 404s for new API keys.
+# Optional
+GEMINI_MODEL
+GEMINI_VISION_MODEL
+GEMINI_SEARCH_MODEL
+ALLOWED_ORIGIN
 
-OCR is Flash-Lite's weakest evaluated area, so if `/image-to-text` quality
-disappoints, point `GEMINI_VISION_MODEL` at a full Flash model — at the cost of
-that model's much smaller daily allowance.
-
-## Why two Supabase env-var sets?
-
-Historical: the original codebase used `URL2` + `SUPABASE_KEY`. The newer modules (`server-auth`, `server-tokens`, `server-history`) were written against the standard `NEXT_PUBLIC_SUPABASE_URL` + `ANON_KEY` naming. The webhook + payment files were never migrated and remain on the legacy variables (and they are in the **DO NOT MODIFY** list — see `plagiacheck-payments`).
-
-In production both sets typically point at the same Supabase project, but with different keys (the legacy `SUPABASE_KEY` is usually a service-role key, whereas `ANON_KEY` is the anon key).
-
-When writing **new** code, always use the modern pair: `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-
-## Common pitfalls
-
-- **Webhook silently failing:** check `NEXT_PUBLIC_SUPABASE_URL2` and `SUPABASE_KEY` are set — the webhook uses these, not the modern pair.
-- **`AI service not configured` errors:** `GEMINI_API_KEY` is missing. Every AI route calls `ai.isConfigured()` and 500s if absent.
-- **Stripe checkout 500s on click:** `STRIPE_SECRET_KEY` not set, or `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` is the wrong env (test vs live).
-- **CORS errors on API calls from a non-`*` origin:** check `ALLOWED_ORIGIN` (single origin string).
-
-## `.env.local` template (for local dev)
-
-```env
-# Supabase — modern (used by tools/auth/tokens/history)
-NEXT_PUBLIC_SUPABASE_URL=https://<project>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-key>
-
-# Supabase — legacy (used by webhook + paymentstuff)
-NEXT_PUBLIC_SUPABASE_URL2=https://<project>.supabase.co
-SUPABASE_KEY=<service-role-key>
-
-# Google Gemini
-GEMINI_API_KEY=<key>
-GEMINI_MODEL=gemini-3.5-flash-lite
-
-# Stripe
-STRIPE_SECRET_KEY=sk_test_…
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_…
-
-# Misc
-API_SECRET_KEY=<random-32+-byte-string>
-ALLOWED_ORIGIN=http://localhost:3000
+# Payments (see plagiacheck-payments)
+NEXT_PUBLIC_SUPABASE_URL2
+SUPABASE_KEY
+STRIPE_SECRET_KEY
+STRIPE_WEBHOOK_SECRET
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+API_SECRET_KEY
 ```
 
-In Vercel, set all of the above in Project → Settings → Environment Variables, scoped to Production, Preview, and Development as needed.
+Free tools (word counter, text to speech, citation generator, GPA calculator, every Convert & PDF tool) need no server env at all; the citation lookup route needs none either.
+
+## Pitfalls
+
+- **"AI service not configured":** `GEMINI_API_KEY` missing. Every AI route checks `ai.isConfigured()` before charging (503 on `/api/ai-tools` and `/api/check-plagiarism`, 500 elsewhere).
+- **Quota errors:** the adapter relabels 429 / `RESOURCE_EXHAUSTED` as "Gemini quota exceeded" in the logs. Free-tier daily quota resets at midnight Pacific; the live per-key limits are at https://aistudio.google.com/rate-limit.
+- **History page empty although tools work:** `SUPABASE_SERVICE_ROLE_KEY` missing.
+- **CORS errors from another origin:** add it to `ALLOWED_ORIGIN` (exact match, comma-separated). The Stripe webhook path is skipped by the middleware.
+- **Payments not recording:** check the legacy pair and `STRIPE_WEBHOOK_SECRET` (see `plagiacheck-payments`).
+
+## Gemini free tier: decide before production
+
+- The default model is chosen for its free-tier daily quota; larger models allow far fewer free requests per day.
+- Free-tier prompts may be used by Google to improve its products. Users paste unpublished academic work, so settle this (and `/privacy`) before launch.
+- Google's terms require paid services for EEA, Swiss and UK users. Production needs billing enabled, which also resolves the previous point.

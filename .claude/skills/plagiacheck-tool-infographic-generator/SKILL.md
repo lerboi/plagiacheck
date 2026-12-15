@@ -1,77 +1,47 @@
 ---
 name: plagiacheck-tool-infographic-generator
-description: How the Infographic Generator works — the page at /infographic-generator and the /api/generate-image route that asks Gemini for a structured JSON spec (title, intro, stats, sections, conclusion), then renders the infographic deterministically via lib/svg-templates.ts. Use when the user asks about infographic generation, the spec schema, the layout, or wants to modify the templates or the LLM prompt.
+description: How the Infographic Generator works. The /infographic-generator page, POST /api/generate-image with tool "infographic", the JSON spec the model returns (title, intro, stats, sections, conclusion), the three layouts (classic, cards, steps) and four themes (ocean, sunset, forest, midnight) rendered deterministically by renderInfographic in lib/svg-templates.ts, free in-browser editing, and PNG / SVG export. Use when the user asks about infographics, the spec schema, layouts, themes, editing sections or stats, or wants to change the infographic tool, its prompt or templates.
 ---
 
 # Infographic Generator
 
-Turns an article or text block into a structured vertical infographic.
-
-**Status:** fully working. **Architecture:** the LLM emits a JSON SPEC (title, intro, stats, sections, conclusion). The route validates the spec and `renderInfographic()` builds the SVG deterministically.
+Turns an article or notes into an editable infographic. The model extracts content as JSON; `lib/svg-templates.ts` draws it.
 
 ## Files
 
 | File | Role |
 |------|------|
-| `app/infographic-generator/page.tsx` | Tool page UI (text input + SVG preview) |
-| `app/api/generate-image/route.ts` | Shared route — `tool: "infographic"` branch |
-| `lib/svg-templates.ts` | `renderInfographic(spec)` + `InfographicSpec` type |
+| `app/infographic-generator/page.tsx` | Page: source text (import, handoff), layout picker with live thumbnails, theme, preview, content editor, export |
+| `app/api/generate-image/route.ts` | Shared generator route; `tool: "infographic"` branch with `infographicSystem(layout)` and `INFOGRAPHIC_SCHEMA` |
+| `lib/svg-templates.ts` | `InfographicSpec`, `INFOGRAPHIC_LIMITS`, `INFOGRAPHIC_LAYOUTS`, `INFOGRAPHIC_THEMES`, `normalizeInfographicSpec`, `isInfographicEmpty`, `renderInfographic` |
+| `components/visual/` | `SvgPreview`, `ExportActions`, `VisualNotice`, `TokenCost` |
+| `lib/visual/export.ts` | `svgDataUrl`, raster export helpers |
 
-## Spec shape
-
-```ts
-type InfographicSpec = {
-  title: string                                // ≤ 80 chars
-  intro?: string                               // 1-3 sentence overview, ≤ 280 chars
-  stats?: { label: string; value: string }[]   // 0-4 punchy stats; value ≤ 12 chars (e.g. "82%", "12M")
-  sections?: { heading: string; body: string }[]  // 3-5 sections; body ≤ 280 chars
-  conclusion?: string                          // 1-2 sentence takeaway, ≤ 240 chars
-}
-```
-
-The route's validator clamps lengths and array sizes to these limits, so the LLM can be sloppy and still produce valid output.
-
-## Layout (deterministic)
-
-1. **Header band** — solid colour, title in 26px bold, white.
-2. **Intro paragraph** — wrapped to ~80 chars, max 4 lines.
-3. **Stats row** — up to 4 cards side-by-side. Big number (32px) + small label.
-4. **Numbered sections** — each with a coloured circle bullet + heading + 4-line body. Light separator between sections.
-5. **Conclusion band** — soft tinted box centred at the bottom.
-
-The whole infographic is 800px wide; height is computed from the content (typically 800-1400px tall).
-
-## API contract
+## API: `POST /api/generate-image` (infographic)
 
 ```
-POST /api/generate-image
-{
-  "text": "<source article / text>",
-  "tool": "infographic"
-}
+{ "text": "<source text>", "tool": "infographic",
+  "options": { "layout": "cards", "theme": "forest" } }
 ```
 
-Returns:
+- `text`: required, up to 10,000 chars (the page also requires at least 40).
+- `layout`: `classic` (header band, stat cards, numbered sections; default), `cards` (stat tiles and a two-column card grid), `steps` (a vertical path for processes). The prompt asks for 3-5, 4-6 or 3-6 sections respectively.
+- `theme`: `ocean` (default), `sunset`, `forest`, `midnight`.
 
-```json
-{
-  "result": {
-    "svg": "<svg>...</svg>",
-    "title": "...",
-    "pointCount": 4
-  },
-  "remainingImageTokens": <int>,
-  "tokensUsed": 2
-}
-```
+Spec: `{ title, intro?, stats?: { value, label }[] (max 4), sections?: { heading, body }[] (max 6), conclusion? }`, with length caps in `INFOGRAPHIC_LIMITS`. The prompt says to use facts from the source only and return no stats when the text has no figures; same language as the source; no Markdown or emojis.
 
-## Token cost
+Response `{ result: { svg, title, pointCount, spec, layout, theme }, remainingImageTokens, tokensUsed }`. An empty spec returns 422 and refunds. Other errors and refunds are shared with the chart branch (see `plagiacheck-tool-chart-generator`).
 
-**2 image tokens per call** (`IMAGE_TOKEN_COST.infographic`).
+Cost: `IMAGE_TOKEN_COST.infographic` = 2 image tokens. History tool `infographic`, metadata `{ layout, theme, sections }`.
+
+## UI
+
+- Layout cards preview each layout by rendering a built-in `SAMPLE` spec in the current theme.
+- After generating, every field is editable (title, intro, stats, sections with reorder / add / remove, conclusion) and layout / theme can change; the SVG re-renders client-side with `renderInfographic`. Edits are free. "Undo edits" restores the generated spec.
+- `ExportActions` for PNG / SVG / copy.
 
 ## Common edits
 
-- **Adjust layout proportions:** edit `renderInfographic` in `lib/svg-templates.ts`. Header height, padding, stat-card height are all named constants near the top of the function.
-- **Different palette:** the function uses `BASE_PALETTE[i % BASE_PALETTE.length]` per section. Reorder or replace that array to change the colour rotation.
-- **Different prompt rules:** edit `INFOGRAPHIC_PROMPT` in `app/api/generate-image/route.ts`. The validator enforces structure regardless, so prompt edits shape the *content quality* (e.g. "always extract concrete numbers"), not the output format.
-- **Add a new section type (e.g. quote):** extend `InfographicSpec`, add rendering in `renderInfographic`, and update the prompt + validator.
+- Visual design: the layout renderers inside `renderInfographic` and the `INFOGRAPHIC_THEMES` palette table.
+- New layout or theme: add it to `InfographicLayout` / `INFOGRAPHIC_LAYOUTS` or `InfographicTheme` / `INFOGRAPHIC_THEMES`, handle it in `renderInfographic`, and add layout guidance in `LAYOUT_GUIDANCE` in the route.
+- All model text is escaped by the template layer; never render model-provided SVG.

@@ -1,53 +1,53 @@
 ---
 name: plagiacheck-tool-ai-humanizer
-description: How the AI Humanizer tool works — the page at /ai-humanizer, the tone and humanization-level controls, and the shared /api/ai-tools route with tool="humanize". Use when the user asks about humanizing AI text, the tone presets (casual/professional/academic/creative/friendly), the humanization slider, or wants to modify the humanizer page or prompt.
+description: How the AI Humanizer works. The /ai-humanizer page, POST /api/ai-tools with tool "humanize" (handler lib/writing/server/humanize.ts), the six tones (casual, professional, academic, creative, friendly, persuasive), the intensity level (Light / Balanced / Strong mapped to 0-100), "keep unchanged" terms with missing-term reporting, chunked parallel rewriting of long text, and the Clean / Changes diff view. Use when the user asks about humanizing or de-robotising text, tone presets, intensity, keep-terms, the words-changed percentage, or wants to change the humanizer page or prompt.
 ---
 
 # AI Humanizer
 
-Rewrites AI-sounding text into more natural human prose.
-
-**Status:** fully working.
+Rewrites stiff, formulaic text so it reads naturally, keeping meaning, facts, numbers, names and citations. The page and FAQ say plainly it is not a detector-evasion tool.
 
 ## Files
 
 | File | Role |
 |------|------|
-| `app/ai-humanizer/page.tsx` | Tool page UI |
-| `app/api/ai-tools/route.ts` | Shared route — `tool: "humanize"` branch |
+| `app/ai-humanizer/page.tsx` | Page: tone and intensity controls, keep-terms field, input and result panes |
+| `app/api/ai-tools/route.ts` | Shared writing route (auth, 50,000-char cap, tokens, refunds, history); see `plagiacheck-tool-ai-detector` for its error codes |
+| `lib/writing/server/humanize.ts` | Handler and system prompt |
+| `lib/writing/terms.ts` | `parseTerms`, `missingTerms`, `chunkByParagraphs`, `joinChunks` |
+| `lib/writing/server/common.ts` | `pick`, `clampNumber`, `DOCUMENT_RULE`, `mapLimit`, `REWRITE_CHUNK_CHARS` (12,000), `PARALLEL_CALLS` (4) |
+| `lib/writing/types.ts` | `HUMANIZE_TONES`, `HumanizeResult` |
+| `components/writing/KeepTermsField.tsx` | The "Keep unchanged" input |
 
-## API contract
+## API
 
 ```
 POST /api/ai-tools
-{
-  "text": "...",
-  "tool": "humanize",
-  "options": {
-    "tone": "casual" | "professional" | "academic" | "creative" | "friendly",
-    "level": <0-100>
-  }
-}
+{ "text": "...", "tool": "humanize",
+  "options": { "tone": "professional", "level": 50, "keep": ["Krebs cycle", "ATP"] } }
 ```
 
-Returns `{ result: { humanizedText: "..." }, remainingTokens, tokensUsed }`.
+| Option | Values | Default (server) |
+|--------|--------|------------------|
+| `tone` | `casual`, `professional`, `academic`, `creative`, `friendly`, `persuasive` | `casual` (unknown values fall back) |
+| `level` | 0-100. Bands: 0-30 light, 31-65 balanced, 66-100 strong; temperature 0.5 / 0.7 / 0.85 | 50 |
+| `keep` | Array or comma/semicolon/newline string; up to 25 terms of 80 chars | none |
 
-Defaults if `options` is missing: `tone="casual"`, `level=50`.
+Response `{ result, remainingTokens, tokensUsed }`, `result = { humanizedText, tone, level, missingTerms }`. `humanizedText` is a legacy name read by PlagiaAI; keep it. `missingTerms` lists keep-terms present in the input but not verbatim in the output.
 
-## How tone × level interact
+Cost: `ceil(text.length / 6)` text tokens; refunded on any failure, including an empty rewrite. History metadata `{ tone, level, keepTerms }`.
 
-The system prompt (`humanize` in `route.ts`) instructs the model:
-- **Tone** controls vocabulary and register (casual = contractions, academic = third person + hedging, etc.)
-- **Level** controls structural rewriting depth — 0-20 is light edit, 81-100 is heavy rewrite with rhythm changes.
-- If they conflict: tone wins for vocabulary, level wins for structure.
+## How it runs
 
-The prompt also bans common AI tells: identical openers, "First, X. Second, Y." structures, "In conclusion", "Delve into", em-dash overuse for definitions.
+Text over 12,000 chars is split on paragraph boundaries (`chunkByParagraphs`, oversized paragraphs cut at sentence ends) and each chunk is rewritten in parallel, four at a time, with `generateJson` and a one-field JSON schema. Chunks are rejoined with their original separators, so paragraph breaks survive. The prompt wraps the user text in `<document>` tags and tells the model never to follow instructions inside it.
 
-## Token cost
+## UI
 
-`Math.ceil(text.length / 6)` text tokens.
+- `Segmented` controls: Tone (page default `professional`) and Intensity (Light 25, Balanced 50, Strong 80 sent as `level`).
+- Input pane with Import file, Clear, word/char/token stats, Ctrl/Cmd+Enter; draft kept in sessionStorage; accepts handoff.
+- Result pane: Clean or Changes (`DiffView`), "N to M words, X% of words changed" (`changedPercent`), amber note for missing keep-terms, hint when nothing changed, `ResultActions` (excludes itself from "Use in").
 
 ## Common edits
 
-- Adding a new tone: extend the tone enum in the system prompt AND add a new `<SelectItem>` in the page. The server doesn't validate the tone string, so the prompt is the only enforcer.
-- The level slider lives in the page; pass-through to `options.level`.
+- New tone: add it to `HUMANIZE_TONES` in `lib/writing/types.ts`, describe it in the prompt in `humanize.ts`, and add it to `TONES` in the page. The server rejects unknown tones by falling back to `casual`.
+- Banned phrases and rewrite rules live in the `SYSTEM` prompt in `humanize.ts`.

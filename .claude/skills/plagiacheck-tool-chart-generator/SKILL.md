@@ -1,79 +1,59 @@
 ---
 name: plagiacheck-tool-chart-generator
-description: How the Chart Generator tool works — the page at /chart-generator and the /api/generate-image route that asks Gemini for a structured JSON spec, then builds the SVG deterministically via lib/svg-templates.ts. Supports bar, line, pie, flowchart, mindmap, timeline, and comparison. Use when the user asks about chart generation, diagrams, flowcharts, mind maps, or wants to modify the chart tool, the SVG templates, or the JSON schema the LLM returns.
+description: How the Chart Generator works. The /chart-generator page (Describe it with AI, or free Paste data from a spreadsheet or CSV), POST /api/generate-image with tool "chart", the JSON chart spec the model returns (never SVG), deterministic SVG rendering in lib/svg-templates.ts (bar, line, pie, flowchart, mindmap, timeline, comparison), themes and palettes, the editable data grid in lib/visual/chart-grid.ts, and PNG / SVG export. Use when the user asks about charts, diagrams, flowcharts, mind maps, timelines, comparison tables, chart palettes, editing chart data, pasting spreadsheet data, or wants to change the chart tool, its prompt, spec schema or SVG templates.
 ---
 
 # Chart Generator
 
-Produces clean, predictable SVG charts from a free-text description.
-
-**Status:** fully working. **Architecture:** the LLM emits a structured JSON SPEC (no SVG markup). The route validates the spec and renders the SVG deterministically from `lib/svg-templates.ts`. This means output quality doesn't depend on the LLM getting SVG positioning right — it just has to extract content.
+Turns a description into a chart spec with AI (2 image tokens), or charts pasted data for free; either way the SVG is drawn deterministically and stays editable in the browser.
 
 ## Files
 
 | File | Role |
 |------|------|
-| `app/chart-generator/page.tsx` | Tool page UI |
-| `app/api/generate-image/route.ts` | Shared route — `tool: "chart"` branch; validates spec and dispatches to template |
-| `lib/svg-templates.ts` | `buildChartSvg(spec)` + per-chart-type render functions |
+| `app/chart-generator/page.tsx` | Page: Describe / Paste data modes, type picker, examples, preview, data grid, style controls, export |
+| `app/api/generate-image/route.ts` | Shared route for chart, infographic and thumbnail. `tool: "chart"` branch: prompt, JSON schema, `normalizeChartSpec`, render |
+| `lib/svg-templates.ts` | `CHART_TYPES`, `DATA_CHART_TYPES`, `CHART_LIMITS`, `CHART_PALETTES`, `normalizeChartSpec`, `isChartSpecEmpty`, `buildChartSvg`, plus shared text measuring/wrapping and XML escaping |
+| `lib/visual/chart-grid.ts` | Spec to editable grid and back (`specToDraft`, `draftToSpec`, `gridShape`, `switchDataType`), paste parsing (`parseDelimited`, `tableToDraft`), `gridToCsv`, `SAMPLE_TABLE` |
+| `components/visual/GridEditor.tsx` | Spreadsheet-style editor for the grid |
+| `components/visual/ExportActions.tsx`, `SvgPreview.tsx`, `VisualNotice.tsx` | Export menu, preview, notices and `TokenCost` |
+| `lib/visual/api.ts`, `use-image-account.ts` | `postVisual` and the image-token balance |
 
-## Supported chart types
-
-| `chartType` | Best for | Spec shape |
-|-------------|----------|------------|
-| `bar` | Numeric comparison across discrete categories | `{ data: [{name, value}] }` (≤ 12) |
-| `line` | Values over an ordered sequence | `{ data: [{name, value}] }` (≤ 24) |
-| `pie` | Parts of a whole | `{ data: [{name, value}] }` (≤ 8 slices) |
-| `flowchart` | Linear sequence of steps | `{ nodes: [{label}] }` (≤ 10) |
-| `mindmap` | One central concept, several branches | `{ center, branches: string[] }` (≤ 8 branches) |
-| `timeline` | Ordered events with dates | `{ events: [{date, label}] }` (≤ 6) |
-| `comparison` | Side-by-side comparison | `{ items: string[] (≤4), rows: [{attribute, values: string[]}] (≤8) }` |
-
-## API contract
+## API: `POST /api/generate-image` (chart)
 
 ```
-POST /api/generate-image
-{
-  "text": "<description of data or concept>",
-  "tool": "chart",
-  "options": { "chartType": "bar" | "line" | "pie" | "flowchart" | "mindmap" | "timeline" | "comparison" | "auto-detect" }
-}
+{ "text": "Quarterly revenue ...", "tool": "chart",
+  "options": { "chartType": "bar", "theme": "light", "palette": "vivid" } }
 ```
 
-Returns:
+- `text`: required, up to 10,000 chars.
+- `chartType`: one of `bar`, `line`, `pie`, `flowchart`, `mindmap`, `timeline`, `comparison`; anything else (for example `"auto-detect"`) lets the model pick.
+- `theme`: `light` (default) or `dark`. `palette`: `vivid` (default), `muted`, `accessible` (color-blind safe), `mono`.
 
-```json
-{
-  "result": {
-    "svg": "<svg>...</svg>",
-    "chartType": "bar",
-    "title": "...",
-    "description": "..."
-  },
-  "remainingImageTokens": <int>,
-  "tokensUsed": 2
-}
-```
+Response `{ result: { svg, chartType, title, description, spec, theme, palette }, remainingImageTokens, tokensUsed }`. The `spec` is returned so the page can edit and re-render without another paid run.
 
-## Token cost
+Spec fields by type: bar / line / pie use `categories` + `series: { name, values[] }[]` (+ `xLabel`, `yLabel`); flowchart `nodes`; mindmap `center` + `branches`; timeline `events: { date, label }[]`; comparison `items` + `rows: { attribute, values[] }[]`. Limits (`CHART_LIMITS`): categories bar 40 / line 60 / pie 12, 6 series, 12 nodes, 10 branches, 12 events, 5 items, 12 rows.
 
-**2 image tokens per call** (`IMAGE_TOKEN_COST.chart`).
+The prompt forbids invented numbers. If the normalized spec is empty the route returns 422 with a message (different wording when a bar/line/pie was requested and there were no numbers) and refunds.
 
-## How `auto-detect` works
+Shared route errors (all three generators): 401; 400 invalid tool, empty text or over 10,000 chars; 500 AI not configured; 402 `INSUFFICIENT_IMAGE_TOKENS` or `TOKEN_CHECK_FAILED`; 422 not enough content; 502 generator failure. Every failure after deduction refunds. `maxDuration = 60`, temperature 0.4, `generateJson` with a loose zod object (the `normalize*` functions do the real cleaning).
 
-If `options.chartType === "auto-detect"`, the route lets the LLM pick the best `chartType`. If a specific type is requested, the route honours it — the LLM must produce a spec matching that type.
+Cost: `IMAGE_TOKEN_COST.chart` = 2 image tokens. History tool `chart`, output the title, metadata `{ chartType, requested }`.
 
-## Adding a new chart type
+## Security model
 
-1. Add the new union member to `ChartSpec` in `lib/svg-templates.ts`.
-2. Write a `renderXxxChart` function and add a case to `buildChartSvg`.
-3. Add the new type to `SUPPORTED_CHART_TYPES` in `app/api/generate-image/route.ts`.
-4. Update `CHART_PROMPT` in the route to describe the new schema for the LLM.
-5. Add the new type to `validateChartSpec`.
-6. Add the new type to the page's `CHART_TYPES` array if you want it user-selectable.
+The model only ever returns JSON. `lib/svg-templates.ts` escapes every string (`escapeXml`) and builds the SVG itself, so model text can never inject markup. Keep it that way: never render model-provided SVG.
 
-## Common edits
+## UI
 
-- **Tweak palette:** edit `BASE_PALETTE` in `lib/svg-templates.ts`.
-- **Larger charts:** every render function takes optional `width`/`height`. Override in `buildChartSvg` if needed.
-- **Y-axis tick count:** `yTicks` constant inside `renderBarChart` / `renderLineChart`.
+- **Describe it**: type picker ("Pick for me" or a type), example prompts, `TokenCost`, accepts handoff.
+- **Paste data**: paste cells from Excel / Sheets, or open a .csv/.tsv/.txt file (up to 200,000 chars). First column is labels, other columns are series. Free, no request.
+- After a result: the grid editor (title, labels, values, rows, series; bar / line / pie switch for data charts), theme, palette, "show values" toggle; the SVG re-renders client-side with `buildChartSvg` as you type. "Undo edits" restores the generated version. Download the data as CSV.
+- `ExportActions`: PNG at 2x, PNG at 1x, SVG, copy image (PNG to clipboard where supported), copy SVG code.
+
+## Adding a chart type
+
+1. Add it to `CHART_TYPES` (and `DATA_CHART_TYPES` if numeric), the `ChartSpec` union, `normalizeChartSpec`, `isChartSpecEmpty` and a renderer called from `buildChartSvg` in `lib/svg-templates.ts`.
+2. Describe its fields in `CHART_SYSTEM` and add them to `CHART_SCHEMA` in the route.
+3. Add grid support in `lib/visual/chart-grid.ts` (`gridShape`, `specToDraft`, `draftToSpec`).
+4. Add it to `TYPE_OPTIONS` and `TYPE_NAMES` in the page, and to the `generate_chart` enum in `lib/plagia-ai/tools.ts` if chat should offer it.

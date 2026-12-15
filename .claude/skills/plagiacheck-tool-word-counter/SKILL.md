@@ -1,37 +1,36 @@
 ---
 name: plagiacheck-tool-word-counter
-description: How the Word Counter tool works — a free, client-only tool at /word-counter that does not call any API or consume tokens. Use when the user asks about word counting, character counting, reading time, the free tool, or anything related to /word-counter.
+description: How the Word Counter works. The free, browser-only /word-counter page (no API route, no tokens, no sign-in) and its Unicode-aware statistics engine in lib/voice/text-stats.ts (words, characters, sentences, paragraphs, unique words, reading and speaking time, pages, Flesch readability for English, longest sentence, keyword density and repeated phrases), selection counts, word or character goals, case conversion (lib/voice/text-case.ts) with undo, and the text saved in localStorage. Use when the user asks about word or character counting, reading time, page estimates, readability scores, keyword density, the free tool, or wants to change /word-counter.
 ---
 
 # Word Counter
 
-A pure client-side tool. **FREE** — no auth, no tokens, no API calls.
-
-**Status:** fully working.
+Free and fully in the browser (`isFree`, `localOnly`). Nothing is sent to the server.
 
 ## Files
 
 | File | Role |
 |------|------|
-| `app/word-counter/page.tsx` | The entire tool — UI + logic |
+| `app/word-counter/page.tsx` | Page: textarea with toolbar (import, case buttons, undo, clear), headline stats, goal, detail rows, readability, keyword density and phrases |
+| `lib/voice/text-stats.ts` | Pure stats engine (also used by the voice tools and their routes for `countWords`) |
+| `lib/voice/text-case.ts` | `changeCase(text, "upper" | "lower" | "sentence" | "title")` |
 
-## What it does
+## Counting rules (`lib/voice/text-stats.ts`)
 
-Computes, in real time as the user types:
-- words (split on whitespace)
-- characters (with and without spaces)
-- sentences (split on `.!?`)
-- paragraphs (split on blank lines)
-- estimated reading time (words ÷ 200 wpm, rounded up)
-- estimated speaking time (words ÷ 130 wpm, rounded up)
+- Words and sentences use `Intl.Segmenter` where available, with `\p{L}` fallbacks, so accented, Cyrillic, Arabic, CJK and Thai text count correctly. A word is a run of letters or digits; contractions and hyphenated words count once; punctuation alone never counts.
+- `analyzeText(text)` returns `TextStats`: words, characters (with and without spaces), sentences, paragraphs, unique words, average word length, average sentence length, long sentences (over 25 words), longest sentence span, reading time (238 wpm), speaking time (140 wpm), pages (500 words single spaced, 250 double spaced, 250 handwritten), and `readability` (Flesch reading ease and grade level), which is `null` for short text or text that is not mostly Latin script (the formulas are English-only).
+- `keywordStats(text, { includeStopWords, limit })` (density per word, stop words excluded unless toggled) and `phraseStats(text, 2 | 3, ...)` (repeated two- and three-word phrases).
 
-There is **no backend route** for this tool. Don't add one — it's intentionally free as a top-of-funnel offering.
+## Page behaviour
 
-## UI hooks
-
-The page exposes Copy / Clear / Download (.txt) actions that operate on the textarea state. The `disabled={!text}` pattern is used everywhere — keep it consistent if you add new actions.
+- Text is restored from and saved to `localStorage` key `plagiacheck:word-counter:text` (debounced, up to 500,000 chars); the goal in `plagiacheck:word-counter:goal`.
+- Stats update immediately for normal text; above 20,000 chars they wait for a 300 ms pause (`useDeferredValue`).
+- Selecting text shows word and character counts for the selection. The longest sentence is shown with a button that selects it in the textarea.
+- Goal: words or characters, with progress and how many are left or over.
+- Case buttons (upper, lower, sentence, title) are undoable once; clear is undoable too. Sentence case keeps acronyms and fixes a lone "i".
+- `ResultActions` sends the text to other tools (excluding itself); accepts handoff; `ImportTextButton` loads Word, PDF or text files.
 
 ## Common edits
 
-- This tool's "FREE" badge is set via `isFree: true` on the Word Counter entry in `lib/tools-catalog.ts` (nav, footer, directory and headers all read it).
-- If you want to gate this behind auth in the future, you'd need to add a token check, an API route, and update both the home page and nav.
+- Change speeds or page sizes: the constants at the top of `lib/voice/text-stats.ts` (`READING_WPM`, `SPEAKING_WPM`, `WORDS_PER_PAGE_*`, `LONG_SENTENCE_WORDS`). The FAQ reads them, so the copy stays in sync.
+- New stat: add it to `TextStats` / `analyzeText` and render a `Row` or `Stat` on the page.

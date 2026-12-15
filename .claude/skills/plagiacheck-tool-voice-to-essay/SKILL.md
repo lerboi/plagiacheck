@@ -1,65 +1,47 @@
 ---
 name: plagiacheck-tool-voice-to-essay
-description: How the Voice to Essay tool works — the page at /voice-to-essay records voice via Web Speech API, then calls /api/voice-tools (tool="voice-to-essay") to rewrite the raw transcript into a structured essay. Browser-dependent. Use when the user asks about voice-to-essay, dictating essays, transforming spoken notes into writing, or wants to modify this tool.
+description: How Voice to Essay works. The /voice-to-essay page (Record, Upload audio, or Paste notes; recordings are transcribed through the shared /api/transcribe pipeline and appended to editable notes), POST /api/voice-tools with tool "voice-to-essay" (essay type, tone, length, level, section headings, optional essay question; never invents facts), the editable essay result, and PlagiaAI's voice_to_essay tool. Use when the user asks about dictating an essay, turning spoken notes or a voice memo into an essay, essay type / tone / length options, or wants to change this tool or its prompt.
 ---
 
 # Voice to Essay
 
-Lets users speak ideas freely, then converts the raw transcript into a well-structured essay (intro, body, conclusion).
-
-**Status:** functional but **browser-dependent** — same Web Speech API caveats as Speech to Text.
+Spoken or pasted notes become a structured essay draft. Transcription is the shared pipeline (see `plagiacheck-tool-speech-to-text`); the essay step is one call to `/api/voice-tools`.
 
 ## Files
 
 | File | Role |
 |------|------|
-| `app/voice-to-essay/page.tsx` | Tool page — recording + essay viewer |
-| `app/api/voice-tools/route.ts` | Shared route — `tool: "voice-to-essay"` branch |
+| `app/voice-to-essay/page.tsx` | Page: input switch (Record / Upload audio / Paste notes), notes editor with `ImportTextButton`, essay options sidebar, essay result |
+| `app/api/voice-tools/route.ts` | Shared with Audio Summarizer; `voice-to-essay` branch (`parseEssayOptions`, `essaySystem`, `essayWordTarget`) |
+| `components/voice/AudioSourcePanel.tsx` | Recording / upload and transcription (settings: spoken language only) |
+| `lib/voice/text-stats.ts` | `countWords` (page and route) |
 
-## How it works
-
-1. Web Speech API records and produces a raw transcript (same pattern as `plagiacheck-tool-speech-to-text`).
-2. User clicks "Generate Essay" → page POSTs `{ text: transcript, tool: "voice-to-essay" }` to `/api/voice-tools`.
-3. Server deducts text tokens, calls Gemini with the "essay writer" system prompt, returns structured JSON.
-
-## API contract
+## API: `POST /api/voice-tools` (voice-to-essay)
 
 ```
-POST /api/voice-tools
-{
-  "text": "<raw voice transcript>",
-  "tool": "voice-to-essay"
-}
+{ "text": "<notes or transcript>", "tool": "voice-to-essay",
+  "options": { "essayType": "argumentative", "tone": "academic", "length": "medium",
+               "level": "undergraduate", "headings": true, "prompt": "Should homework be banned?" } }
 ```
 
-Returns:
+- `text`: required, max 50,000 chars.
+- `essayType`: `auto` (default), `argumentative`, `expository`, `persuasive`, `compare`, `narrative`, `descriptive`, `reflective`, `report`.
+- `tone`: `match` (default, keeps the speaker's formality), `academic`, `formal`, `neutral`, `conversational`.
+- `length`: `match` (default, about 0.9 x input words, clamped 250-1,500), `short` (~350), `medium` (~700), `long` (~1,200).
+- `level`: `auto`, `high-school`, `undergraduate`, `postgraduate`.
+- `headings`: adds 2-5 `## ` section headings. `prompt`: optional essay question or brief (600 chars).
+- `options` may be omitted (PlagiaAI sends only `text`).
 
-```json
-{
-  "result": {
-    "essay": "<full structured essay>",
-    "title": "<suggested title>",
-    "wordCount": <int>,
-    "paragraphCount": <int>
-  },
-  "remainingTokens": <int>,
-  "tokensUsed": <int>
-}
-```
+Prompt rules: only ideas from the notes (no invented facts, quotes or sources; shorter rather than padded), intro / body / conclusion, fix speech-recognition errors and fillers, same language as the notes. `generateJson`, temperature 0.5.
 
-## Token cost
+Response `{ result: { essay, title, wordCount, paragraphCount }, remainingTokens, tokensUsed }`. Errors: 401, 400 (missing / invalid / too long), 500 AI not configured, 503 balance check failed, 402 `INSUFFICIENT_TOKENS`, 502 refunded.
 
-`Math.ceil(text.length / 6)` text tokens — based on the transcript length, not the essay output.
+Cost: `ceil(chars / 6)` of the notes, plus whatever the transcription cost. History tool `voice-to-essay`, metadata `{ tool, ...options }`.
 
-## Prompt rules
+## Page behaviour
 
-The system prompt asks the model to:
-- Add a clear introduction, body paragraphs, and a conclusion.
-- Fix grammar, punctuation, and speech recognition errors.
-- Strip filler words (um/uh/like/you know).
-- Preserve the speaker's ideas, arguments, and approximate formality.
-- Format any spoken-out headings as actual headings.
-
-## Browser caveats
-
-Same as Speech to Text — Firefox unsupported, HTTPS required, quality varies. If recording fails, the user can paste a transcript directly into the textarea and skip the Web Speech API.
+- New transcripts are appended to the existing notes; re-transcribing the same recording replaces its earlier text. Notes stay editable.
+- Minimum 15 words before writing; 50,000-char cap shown with how much to remove. Cost shown from `textTokenCost`.
+- Result: editable title and essay body, word count, `ResultActions` (when the essay has `## ` headings it is exported as Markdown with the title as `# `, otherwise as plain text with the title as the .docx title; file name from the title).
+- Accepts handoff (switches to Paste notes). Related tools: essay outliner, grammar checker, speech to text, paraphraser.
+- PlagiaAI: `voice_to_essay` sends `{ text: transcript, tool }` without options.

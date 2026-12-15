@@ -1,64 +1,40 @@
 ---
 name: plagiacheck-tool-audio-summarizer
-description: How the Audio Summarizer tool works — the page at /audio-summarizer records via Web Speech API, then calls /api/voice-tools (tool="audio-summarize") to extract overview, key points, action items, and content type from a transcript. Browser-dependent. Use when the user asks about audio summarization, summarizing lectures/meetings/podcasts, or wants to modify this tool.
+description: How the Audio Summarizer works. The /audio-summarizer page (Record, Upload audio or video, or Paste transcript; transcription through the shared /api/transcribe pipeline with optional speaker labels), POST /api/voice-tools with tool "audio-summarize" (recording type, detail level, optional sections for action items and decisions, questions and topics, study notes with key terms and review questions), the checklist-style result exported as Markdown, and PlagiaAI's audio_summarize tool. Use when the user asks about summarizing lectures, meetings, interviews or podcasts, action items, study notes from recordings, or wants to change this tool or its prompt.
 ---
 
 # Audio Summarizer
 
-Records or accepts a pasted transcript, then produces a structured summary tailored to the content type (lecture, interview, meeting, podcast, speech).
-
-**Status:** functional but **browser-dependent** — same Web Speech API caveats as the other voice tools.
+Summarizes a recording's transcript into structured notes. Transcription is the shared pipeline (see `plagiacheck-tool-speech-to-text`); the summary is one call to `/api/voice-tools`.
 
 ## Files
 
 | File | Role |
 |------|------|
-| `app/audio-summarizer/page.tsx` | Tool page — recording + summary viewer |
-| `app/api/voice-tools/route.ts` | Shared route — `tool: "audio-summarize"` branch |
+| `app/audio-summarizer/page.tsx` | Page: input switch (Record / Upload audio or video / Paste transcript), editable transcript with `ImportTextButton` and `ResultActions`, options sidebar, summary view, `toMarkdown` export |
+| `app/api/voice-tools/route.ts` | Shared with Voice to Essay; `audio-summarize` branch (`parseSummaryOptions`, `summarySystem`, `summarySchema`) |
+| `components/voice/AudioSourcePanel.tsx` | Recording / upload and transcription (settings: spoken language, speaker labels) |
 
-## API contract
+## API: `POST /api/voice-tools` (audio-summarize)
 
 ```
-POST /api/voice-tools
-{
-  "text": "<transcript>",
-  "tool": "audio-summarize"
-}
+{ "text": "<transcript>", "tool": "audio-summarize",
+  "options": { "contentType": "lecture", "detail": "standard",
+               "sections": { "actions": true, "questions": true, "studyNotes": false } } }
 ```
 
-Returns:
+- `text`: required, max 120,000 chars (about a 90-minute lecture).
+- `contentType`: `auto` (default; the model decides) or `lecture`, `interview`, `meeting`, `podcast`, `speech`, `other`. The prompt tailors focus per type (concepts for lectures, decisions for meetings, Q&A for interviews).
+- `detail`: `brief` (3-6 points, short summary), `standard` (default, 5-10), `detailed` (8-15); summary word budget scales with transcript length.
+- `sections`: `actions` (action items + decisions, default on), `questions` (open questions + topics, default on), `studyNotes` (key terms + review questions, default off). Switched-off sections are returned empty even if the model filled them.
 
-```json
-{
-  "result": {
-    "title": "...",
-    "overview": "1-2 sentence overview",
-    "keyPoints": ["point 1", "point 2", "point 3"],
-    "detailedSummary": "...",
-    "contentType": "lecture" | "interview" | "meeting" | "podcast" | "speech" | "other",
-    "actionItems": ["..."]
-  },
-  "remainingTokens": <int>,
-  "tokensUsed": <int>
-}
-```
+Response `{ result: { title, overview, contentType, keyPoints, detailedSummary, actionItems, decisions, questions, topics, keyTerms: { term, definition }[], reviewQuestions }, remainingTokens, tokensUsed }`. Lists are capped (25 key points, 30 action items, 25 key terms, 15 review questions, etc.). Errors as for Voice to Essay (401, 400, 500, 503, 402 `INSUFFICIENT_TOKENS`, 502 refunded). `generateJson`, temperature 0.3, same language as the transcript, never invents action items.
 
-## Token cost
+Cost: `ceil(chars / 6)` of the transcript, plus the transcription cost. History tool `audio-summarize`, output the overview, metadata `{ tool, ...options }`.
 
-`Math.ceil(text.length / 6)` text tokens.
+## Page behaviour
 
-## Prompt rules
-
-The system prompt instructs the model to:
-- Identify content type and tailor the summary (meetings get action items + decisions; interviews get Q&A pairs; lectures get key concepts/definitions).
-- Aim for ~20-30% of the original length.
-- Strip filler words and repetition.
-- Preserve named entities, numbers, dates, and important quotes.
-
-## Browser caveats
-
-Same as the other voice tools. Users can also paste a transcript directly without recording.
-
-## Common edits
-
-- The page renders all four sections (overview, key points, action items, detailed summary). Hide unused sections (e.g. action items for podcasts) by checking `result.contentType` if you want a cleaner UI.
+- Transcript fills in as parts finish and stays editable; minimum 30 words to summarise.
+- Result: title, recording type label, overview, key points, action items as tickable checkboxes, decisions, questions, topics, key terms, review questions, detailed summary. `toMarkdown` builds the export (ticked items become `[x]`), shared via `ResultActions` (file name from the title).
+- Accepts handoff (switches to Paste transcript).
+- PlagiaAI: `audio_summarize` sends `{ text: transcript, tool }` without options (defaults apply).
