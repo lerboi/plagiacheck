@@ -459,7 +459,7 @@ function bulletText(text: string, font?: string): string {
   if (!t) return ""
   const cp = t.codePointAt(0) ?? 0
   if (PUA_BULLETS[cp]) return PUA_BULLETS[cp]
-  if (cp >= 0xe000 && cp <= 0xf8ff) return "•"
+  if (cp >= 0xe000 && cp <= 0xf8ff) return "\u2022"
   if (t === "o" && (!font || /courier/i.test(font))) return "◦"
   if (/wingdings|symbol|webdings/i.test(font ?? "")) return "•"
   return t
@@ -502,7 +502,7 @@ function makeCounter(numbering: Numbering | null) {
 /** Letters and digits only: robust against tabs, symbols and spacing differences. */
 export function textKey(text: string): string {
   return text
-    .replace(/[^0-9A-Za-zÀ-ɏͰ-ϿЀ-ӿ֐-ۿऀ-෿฀-๿぀-ヿ㐀-鿿가-힯]/g, "")
+    .replace(/[^0-9A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF\u0590-\u06FF\u0900-\u0DFF\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/g, "")
     .slice(0, 400)
 }
 

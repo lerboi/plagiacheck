@@ -8,7 +8,7 @@
  * orphan/widow lines, repeat table header rows, split rows that are too
  * tall, and honour manual page breaks.
  */
-import { PDFDocument, PDFName, PDFString, rgb, type Color, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib"
+import { PDFDocument, PDFHexString, PDFName, PDFString, rgb, type Color, type PDFFont, type PDFImage, type PDFPage, type PDFRef } from "pdf-lib"
 
 import { cleanText, createFontBook, standardCharsets, type Family, type FontBook, type FontLoader } from "./fonts"
 import { forEachImage, type Align, type Block, type DocModel, type ImageBlock, type ListBlock, type ParagraphBlock, type TableBlock } from "./model"
@@ -270,9 +270,9 @@ function tokenize(block: ParagraphBlock, st: PStyle, env: Env): Atom[] {
           flush()
           continue
         }
-        addChar(ch === " " ? " " : ch, style)
+        addChar(ch === "\u00A0" ? " " : ch, style)
         const next = chars[i + 1]
-        if (BREAK_AFTER.has(ch) && next && /[0-9A-Za-zÀ-ɏ]/.test(next) && word.reduce((n, p) => n + p.text.length, 0) > 2) {
+        if (BREAK_AFTER.has(ch) && next && /[0-9A-Za-z\u00C0-\u024F]/.test(next) && word.reduce((n, p) => n + p.text.length, 0) > 2) {
           flush()
         }
       }
@@ -436,6 +436,8 @@ function breakLines(atoms: Atom[], st: PStyle, boxW: number, env: Env): Line[] {
 interface Target {
   page: PDFPage
   links: { rect: [number, number, number, number]; href: string }[]
+  /** Headings that start on this page, for the PDF's bookmarks. */
+  heads: { title: string; level: number; y: number }[]
 }
 
 function drawLine(t: Target, line: Line, left: number, top: number): void {
@@ -565,6 +567,7 @@ function measureParagraph(block: ParagraphBlock, box: Box, env: Env, ctx: Ctx, m
   const lines = breakLines(atoms, st, box.w, env)
   const n = lines.length
   const blank = !atoms.some((a) => a.t === "box" || a.t === "tab") && !marker
+  const title = block.heading && !ctx.inCell ? block.spans.map((s) => s.text).join("").replace(/\s+/g, " ").trim().slice(0, 160) : ""
   const frags: Frag[] = lines.map((line, i) => ({
     h: line.h,
     before: 0,
@@ -572,6 +575,7 @@ function measureParagraph(block: ParagraphBlock, box: Box, env: Env, ctx: Ctx, m
     keepNext: st.keepNext && !blank,
     group: n > 1 ? { i, n } : undefined,
     draw: (t, left, top) => {
+      if (i === 0 && title) t.heads.push({ title, level: block.heading ?? 1, y: top })
       // Marker first so copied / extracted text reads "1. Item", not "Item1.".
       if (i === 0 && marker) drawMarker(t, marker, left + box.x + marker.dx, top - line.asc, st, env)
       drawLine(t, line, left + box.x, top)
@@ -978,7 +982,7 @@ async function paginate(
   let overflowed = false
 
   const fresh = (overflow = true) => {
-    target = { page: doc.addPage([geo.width, geo.height]), links: [] }
+    target = { page: doc.addPage([geo.width, geo.height]), links: [], heads: [] }
     pages.push(target)
     y = top
     atTop = true
@@ -1154,6 +1158,52 @@ function addLinks(doc: PDFDocument, t: Target): void {
   t.page.node.set(PDFName.of("Annots"), doc.context.obj(refs))
 }
 
+/** Bookmarks from headings, nested by level, so viewers show a clickable outline. */
+function addOutline(doc: PDFDocument, pages: Target[]): void {
+  const items = pages.flatMap((t) => t.heads.map((h) => ({ ...h, page: t.page.ref })))
+  if (items.length < 2) return
+  const ctx = doc.context
+  interface Node {
+    ref: PDFRef
+    children: Node[]
+    item?: (typeof items)[number]
+  }
+  const root: Node = { ref: ctx.nextRef(), children: [] }
+  const stack: { level: number; node: Node }[] = [{ level: 0, node: root }]
+  for (const item of items) {
+    while (stack.length > 1 && stack[stack.length - 1].level >= item.level) stack.pop()
+    const node: Node = { ref: ctx.nextRef(), children: [], item }
+    stack[stack.length - 1].node.children.push(node)
+    stack.push({ level: item.level, node })
+  }
+  const count = (n: Node): number => n.children.reduce((sum, c) => sum + 1 + count(c), 0)
+  const write = (parent: Node) => {
+    parent.children.forEach((node, i) => {
+      const item = node.item!
+      const dict = ctx.obj({
+        Title: PDFHexString.fromText(item.title || "Untitled"),
+        Parent: parent.ref,
+        Dest: [item.page, "XYZ", null, item.y, null],
+      })
+      if (i > 0) dict.set(PDFName.of("Prev"), parent.children[i - 1].ref)
+      if (i < parent.children.length - 1) dict.set(PDFName.of("Next"), parent.children[i + 1].ref)
+      if (node.children.length) {
+        dict.set(PDFName.of("First"), node.children[0].ref)
+        dict.set(PDFName.of("Last"), node.children[node.children.length - 1].ref)
+        dict.set(PDFName.of("Count"), ctx.obj(count(node)))
+      }
+      ctx.assign(node.ref, dict)
+      write(node)
+    })
+  }
+  write(root)
+  ctx.assign(
+    root.ref,
+    ctx.obj({ Type: "Outlines", First: root.children[0].ref, Last: root.children[root.children.length - 1].ref, Count: count(root) }),
+  )
+  doc.catalog.set(PDFName.of("Outlines"), root.ref)
+}
+
 export async function renderPdf(model: DocModel, opts: RenderOptions): Promise<RenderResult> {
   const [width, height] = PAGE_SIZES[opts.pageSize]
   const margin = MARGINS[opts.margins]
@@ -1214,6 +1264,7 @@ export async function renderPdf(model: DocModel, opts: RenderOptions): Promise<R
     }
   })
 
+  addOutline(doc, pages)
   if (opts.title) doc.setTitle(opts.title)
   doc.setCreator("Plagiacheck")
   doc.setProducer("Plagiacheck Word to PDF")

@@ -160,8 +160,8 @@ function guardedLookup(hostname: string, options: dns.LookupOptions | number | L
 // ---------------------------------------------------------------------------
 
 export interface SafeFetchOptions {
-  /** "html" accepts text/html and application/xhtml+xml; "json" accepts JSON. */
-  accept: "html" | "json"
+  /** "html" accepts text/html and application/xhtml+xml; "page" also accepts text/plain; "json" accepts JSON. */
+  accept: "html" | "page" | "json"
   timeoutMs?: number
   maxBytes?: number
   maxRedirects?: number
@@ -188,7 +188,12 @@ function requestOnce(url: URL, signal: AbortSignal, opts: SafeFetchOptions): Pro
         signal,
         headers: {
           "User-Agent": opts.userAgent ?? "Mozilla/5.0 (compatible; PlagiacheckCitationLookup/1.0)",
-          Accept: opts.accept === "json" ? "application/json" : "text/html,application/xhtml+xml;q=0.9",
+          Accept:
+            opts.accept === "json"
+              ? "application/json"
+              : opts.accept === "page"
+                ? "text/html,application/xhtml+xml;q=0.9,text/plain;q=0.8"
+                : "text/html,application/xhtml+xml;q=0.9",
           "Accept-Language": "en;q=0.9,*;q=0.5",
           "Accept-Encoding": "gzip, deflate, br",
         },
@@ -303,7 +308,9 @@ export async function safeFetch(input: string, opts: SafeFetchOptions): Promise<
       const ok =
         opts.accept === "json"
           ? /application\/([\w.+-]+\+)?json/.test(contentType)
-          : /text\/html|application\/xhtml\+xml/.test(contentType)
+          : opts.accept === "page"
+            ? /text\/html|application\/xhtml\+xml|text\/plain/.test(contentType)
+            : /text\/html|application\/xhtml\+xml/.test(contentType)
       if (!ok) {
         res.resume()
         const what = /pdf/.test(contentType) ? "a PDF" : contentType.split(";")[0] || "not a web page"

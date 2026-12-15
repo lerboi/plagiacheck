@@ -154,7 +154,7 @@ export function modelStats(model: DocModel): { words: number; images: number; ta
     for (const b of blocks) {
       if (b.kind === "paragraph") {
         const text = b.spans.map((s) => s.text).join("")
-        words += text.split(/\s+/).filter((w) => /[0-9A-Za-zÀ-￿]/.test(w)).length
+        words += text.split(/\s+/).filter((w) => /[0-9A-Za-z\u00C0-\uFFFF]/.test(w)).length
       } else if (b.kind === "list") b.items.forEach((it) => visit(it.blocks))
       else if (b.kind === "table") {
         tables++

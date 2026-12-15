@@ -1,210 +1,309 @@
 "use client"
 
-import { useState, useEffect, useRef, useCallback } from "react"
-import { Nav } from "@/components/nav"
-import { Button } from "@/components/ui/button"
-import { Textarea } from "@/components/ui/textarea"
-import { Card, CardContent } from "@/components/ui/card"
-import { Volume2, Pause, Play, Square, Sparkles, Sliders } from "lucide-react"
-import { FAQ } from "@/components/FAQ"
-import { Slider } from "@/components/ui/slider"
-import { useToast } from "@/hooks/use-toast"
-import { ToolPageHeader } from "@/components/tool-page-header"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Pause, Play, SkipBack, SkipForward, Square, Volume2, X } from "lucide-react"
 
-const VOICES = [
-  { value: "default", label: "Default" },
-  { value: "male", label: "Male" },
-  { value: "female", label: "Female" },
-]
+import { FAQ } from "@/components/FAQ"
+import { Nav } from "@/components/nav"
+import { ImportTextButton } from "@/components/tool-kit/ImportTextButton"
+import { Segmented } from "@/components/tool-kit/Segmented"
+import { HowItWorks, RelatedTools } from "@/components/tool-kit/ToolExtras"
+import { ToolPageHeader } from "@/components/tool-page-header"
+import { Button } from "@/components/ui/button"
+import { Progress } from "@/components/ui/progress"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
+import { RangeField } from "@/components/voice/controls"
+import { useHandoff } from "@/hooks/use-handoff"
+import { cn } from "@/lib/utils"
+import { formatReadTime } from "@/lib/voice/text-stats"
+import { languageName, pickDefaultVoice, primaryLanguage, sentencesForSpeech, voiceGender, type VoiceGender } from "@/lib/voice/tts"
+import { useSpeech, useSpeechVoices, type TextRange } from "@/lib/voice/use-speech"
+
+const PREFS_KEY = "plagiacheck:text-to-speech:prefs"
+const ALL = "all"
+// Rough speaking speed at 1x, in characters per second, for the time-left estimate.
+const CHARS_PER_SECOND = 14.5
+
+type Gender = "any" | VoiceGender
+type View = "edit" | "read"
 
 const FAQ_ITEMS = [
   {
-    question: "Is text to speech free?",
+    question: "Is Text to Speech free?",
     answer:
-      "Yes, completely free. It uses your browser's built-in SpeechSynthesis engine, so no tokens are consumed and no account is required.",
+      "Yes. It uses the voices built into your device and browser, so it costs no tokens and needs no account. Your text isn't sent to us.",
   },
   {
-    question: "Why do the voices sound different on my phone versus my laptop?",
+    question: "Why are the voices different on my phone and laptop?",
     answer:
-      "Voices come from your device and operating system, not from our servers. Windows, macOS, Android, and iOS each ship different voices, so quality and selection vary by device.",
+      "Voices come from your operating system and browser. Windows, macOS, Android, iOS and Chrome each ship their own, so the list and quality vary. Voices marked online need an internet connection.",
   },
   {
-    question: "What do the rate and pitch controls do?",
+    question: "Can it read other languages?",
     answer:
-      "Rate controls how fast the text is read and pitch shifts the voice higher or lower. Both apply the next time you press play.",
+      "Yes. Every voice on your device is listed, grouped by language. Pick the language filter, then a voice. If your language is missing, you can usually add voices in your system's speech or accessibility settings.",
+  },
+  {
+    question: "Can I follow along while it reads?",
+    answer:
+      "Yes. The read-along view highlights the current sentence and, with most voices, the current word. Click any sentence to start reading from there. Speed, pitch and voice changes apply immediately.",
   },
   {
     question: "Can it read long documents?",
     answer:
-      "Yes. Long text is split into chunks behind the scenes, because some browsers cut off speech after a certain length. Playback continues seamlessly across chunks.",
+      "Yes. Import a Word, PDF or text file or paste as much as you like. The text is read sentence by sentence, so long documents don't get cut off.",
   },
   {
-    question: "Which browsers are supported?",
+    question: "Are there keyboard shortcuts?",
     answer:
-      "Chrome, Edge, and Safari all support speech synthesis well. If you hear nothing, check your system volume and try a different voice from the list.",
+      "In the read-along view, press Space to play or pause, the left and right arrows to move between sentences, and Escape to stop.",
   },
 ]
 
-export default function TextToSpeech() {
+interface Prefs {
+  voiceURI: string | null
+  rate: number
+  pitch: number
+  language: string
+  gender: Gender
+}
+
+function readPrefs(): Partial<Prefs> {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY)
+    return raw ? (JSON.parse(raw) as Partial<Prefs>) : {}
+  } catch {
+    return {}
+  }
+}
+
+const clampNumber = (value: unknown, min: number, max: number, fallback: number) =>
+  typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
+
+const formatRate = (v: number) => `${Number(v.toFixed(2))}x`
+const formatPitch = (v: number) => (Math.abs(v - 1) < 0.01 ? "Normal" : `${Number(v.toFixed(2))}`)
+
+interface SentenceProps {
+  index: number
+  text: string
+  active: boolean
+  /** Highlight inside the sentence, relative to its start. */
+  mark: { start: number; end: number; kind: "word" | "phrase" } | null
+  onPick: (index: number) => void
+}
+
+const Sentence = memo(function Sentence({ index, text, active, mark, onPick }: SentenceProps) {
+  const base = cn(
+    "cursor-pointer rounded-sm transition-colors",
+    active ? "bg-sky-500/15 text-foreground" : "hover:bg-accent/60",
+  )
+  if (!active || !mark) {
+    return (
+      <span data-sentence={index} className={base} onClick={() => onPick(index)}>
+        {text}
+      </span>
+    )
+  }
+  return (
+    <span data-sentence={index} className={base} onClick={() => onPick(index)}>
+      {text.slice(0, mark.start)}
+      <span
+        className={cn(
+          mark.kind === "word"
+            ? "rounded-sm bg-sky-500/35 text-foreground"
+            : "underline decoration-sky-500 decoration-2 underline-offset-4",
+        )}
+      >
+        {text.slice(mark.start, mark.end)}
+      </span>
+      {text.slice(mark.end)}
+    </span>
+  )
+})
+
+export default function TextToSpeechPage() {
   const [text, setText] = useState("")
-  const [isSpeaking, setIsSpeaking] = useState(false)
-  const [isPaused, setIsPaused] = useState(false)
+  const [view, setView] = useState<View>("edit")
   const [rate, setRate] = useState(1)
   const [pitch, setPitch] = useState(1)
-  const [selectedVoice, setSelectedVoice] = useState("default")
-  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([])
-  const [isSupported, setIsSupported] = useState(true)
-  const [progress, setProgress] = useState(0)
-  const { toast } = useToast()
-  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null)
-  const speakSessionRef = useRef(0)
+  const [language, setLanguage] = useState(ALL)
+  const [gender, setGender] = useState<Gender>("any")
+  const [voiceURI, setVoiceURI] = useState<string | null>(null)
+  const [prefsLoaded, setPrefsLoaded] = useState(false)
+  const savedVoiceRef = useRef<string | null>(null)
+  const readRef = useRef<HTMLDivElement>(null)
+
+  const { supported, voices: rawVoices, ready } = useSpeechVoices()
+
+  // Some browsers list a voice twice; Select values must be unique.
+  const voices = useMemo(() => {
+    const seen = new Set<string>()
+    return rawVoices.filter((v) => (seen.has(v.voiceURI) ? false : (seen.add(v.voiceURI), true)))
+  }, [rawVoices])
+
+  const browserLang = typeof navigator !== "undefined" ? navigator.language || "en-US" : "en-US"
+
+  useHandoff((t) => {
+    setText(t)
+    setView("edit")
+  })
 
   useEffect(() => {
-    if (!window.speechSynthesis) {
-      setIsSupported(false)
-      return
-    }
-
-    const loadVoices = () => {
-      const voices = window.speechSynthesis.getVoices()
-      setAvailableVoices(voices.filter(v => v.lang.startsWith("en")))
-    }
-
-    loadVoices()
-    window.speechSynthesis.addEventListener("voiceschanged", loadVoices)
-    return () => {
-      window.speechSynthesis.removeEventListener("voiceschanged", loadVoices)
-    }
+    const prefs = readPrefs()
+    setRate(clampNumber(prefs.rate, 0.5, 2, 1))
+    setPitch(clampNumber(prefs.pitch, 0.5, 1.5, 1))
+    if (prefs.gender === "female" || prefs.gender === "male") setGender(prefs.gender)
+    if (typeof prefs.language === "string") setLanguage(prefs.language)
+    savedVoiceRef.current = typeof prefs.voiceURI === "string" ? prefs.voiceURI : null
+    setPrefsLoaded(true)
   }, [])
-
-  const getVoice = useCallback(() => {
-    if (availableVoices.length === 0) return null
-    if (selectedVoice === "male") {
-      return availableVoices.find(v => v.name.toLowerCase().includes("male") || v.name.toLowerCase().includes("david") || v.name.toLowerCase().includes("james")) || availableVoices[0]
-    }
-    if (selectedVoice === "female") {
-      return availableVoices.find(v => v.name.toLowerCase().includes("female") || v.name.toLowerCase().includes("samantha") || v.name.toLowerCase().includes("zira")) || availableVoices[0]
-    }
-    return availableVoices[0]
-  }, [availableVoices, selectedVoice])
-
-  // Chrome silently stops long single utterances after ~15 seconds, so long
-  // text is split into sentence-boundary chunks and queued sequentially.
-  const splitIntoChunks = (input: string, maxLength = 200): string[] => {
-    const sentences = input.match(/[^.!?\n]+[.!?]*\s*/g) || [input]
-    const chunks: string[] = []
-    let current = ""
-
-    for (const sentence of sentences) {
-      if (current && (current + sentence).length > maxLength) {
-        chunks.push(current)
-        current = sentence
-      } else {
-        current += sentence
-      }
-      // A single sentence longer than maxLength gets hard-split on word boundaries.
-      while (current.length > maxLength) {
-        let cut = current.lastIndexOf(" ", maxLength)
-        if (cut <= 0) cut = maxLength
-        chunks.push(current.slice(0, cut))
-        current = current.slice(cut)
-      }
-    }
-    if (current.trim()) chunks.push(current)
-
-    return chunks.map((c) => c.trim()).filter(Boolean)
-  }
-
-  const handleSpeak = () => {
-    if (!text.trim()) return
-    if (!window.speechSynthesis) return
-
-    const session = ++speakSessionRef.current
-    window.speechSynthesis.cancel()
-
-    const chunks = splitIntoChunks(text)
-    const totalLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0)
-    const voice = getVoice()
-    let spokenLength = 0
-
-    const speakChunk = (index: number) => {
-      if (session !== speakSessionRef.current) return
-      if (index >= chunks.length) {
-        utteranceRef.current = null
-        setIsSpeaking(false)
-        setIsPaused(false)
-        setProgress(100)
-        return
-      }
-
-      const chunk = chunks[index]
-      const utterance = new SpeechSynthesisUtterance(chunk)
-      utterance.rate = rate
-      utterance.pitch = pitch
-      if (voice) utterance.voice = voice
-
-      utterance.onboundary = (event) => {
-        if (session !== speakSessionRef.current || totalLength === 0) return
-        setProgress(Math.min(100, Math.round(((spokenLength + event.charIndex) / totalLength) * 100)))
-      }
-
-      utterance.onend = () => {
-        if (session !== speakSessionRef.current) return
-        spokenLength += chunk.length
-        speakChunk(index + 1)
-      }
-
-      utterance.onerror = () => {
-        if (session !== speakSessionRef.current) return
-        utteranceRef.current = null
-        setIsSpeaking(false)
-        setIsPaused(false)
-        toast({ title: "Error", description: "Speech synthesis failed", variant: "destructive" })
-      }
-
-      utteranceRef.current = utterance
-      window.speechSynthesis.speak(utterance)
-    }
-
-    setIsSpeaking(true)
-    setIsPaused(false)
-    setProgress(0)
-    speakChunk(0)
-  }
-
-  const handlePause = () => {
-    if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
-      window.speechSynthesis.pause()
-      setIsPaused(true)
-    }
-  }
-
-  const handleResume = () => {
-    if (window.speechSynthesis.paused) {
-      window.speechSynthesis.resume()
-      setIsPaused(false)
-    }
-  }
-
-  const handleStop = () => {
-    speakSessionRef.current++
-    window.speechSynthesis.cancel()
-    utteranceRef.current = null
-    setIsSpeaking(false)
-    setIsPaused(false)
-    setProgress(0)
-  }
 
   useEffect(() => {
-    const sessionRef = speakSessionRef
-    return () => {
-      sessionRef.current++
-      window.speechSynthesis?.cancel()
+    if (!prefsLoaded) return
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ voiceURI, rate, pitch, language, gender } satisfies Prefs))
+    } catch {
+      // Preferences just won't persist.
     }
-  }, [])
+  }, [voiceURI, rate, pitch, language, gender, prefsLoaded])
 
-  const wordCount = text.split(/\s+/).filter(Boolean).length
-  const estimatedTime = Math.ceil(wordCount / (150 * rate))
+  const languages = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const v of voices) {
+      const p = primaryLanguage(v.lang)
+      if (p) counts.set(p, (counts.get(p) ?? 0) + 1)
+    }
+    const mine = primaryLanguage(browserLang)
+    return Array.from(counts.entries())
+      .map(([code, count]) => ({ code, count, label: languageName(code) }))
+      .sort((a, b) => (a.code === mine ? -1 : b.code === mine ? 1 : a.label.localeCompare(b.label)))
+  }, [voices, browserLang])
+
+  // First load: start with the browser's language when it has voices.
+  const languageChecked = useRef(false)
+  useEffect(() => {
+    if (!prefsLoaded || !voices.length || languageChecked.current) return
+    languageChecked.current = true
+    const has = (code: string) => languages.some((l) => l.code === code)
+    if (language !== ALL && has(language)) return
+    const mine = primaryLanguage(browserLang)
+    setLanguage(has(mine) ? mine : ALL)
+  }, [prefsLoaded, voices.length, languages, language, browserLang])
+
+  const filtered = useMemo(
+    () =>
+      voices.filter(
+        (v) =>
+          (language === ALL || primaryLanguage(v.lang) === language) && (gender === "any" || voiceGender(v.name) === gender),
+      ),
+    [voices, language, gender],
+  )
+
+  const groups = useMemo(() => {
+    const map = new Map<string, SpeechSynthesisVoice[]>()
+    for (const v of filtered) {
+      const key = languageName(v.lang)
+      map.set(key, [...(map.get(key) ?? []), v])
+    }
+    const mine = languageName(browserLang)
+    return Array.from(map.entries()).sort(([a], [b]) => (a === mine ? -1 : b === mine ? 1 : a.localeCompare(b)))
+  }, [filtered, browserLang])
+
+  // Keep the selected voice inside the filtered list.
+  useEffect(() => {
+    if (!prefsLoaded || !ready) return
+    if (voiceURI && filtered.some((v) => v.voiceURI === voiceURI)) return
+    const pick = pickDefaultVoice(filtered, browserLang, voiceURI ?? savedVoiceRef.current)
+    setVoiceURI(pick?.voiceURI ?? null)
+  }, [filtered, voiceURI, browserLang, prefsLoaded, ready])
+
+  const voice = useMemo(() => voices.find((v) => v.voiceURI === voiceURI) ?? null, [voices, voiceURI])
+
+  const sentences = useMemo(() => sentencesForSpeech(text, voice?.lang), [text, voice?.lang])
+  const speech = useSpeech({ text, sentences, voice, rate, pitch })
+  const { status, sentence, word, piece, play, pause, stop, next, prev, playFrom } = speech
+  const active = status !== "idle"
+
+  // Keep the current sentence in view while reading.
+  useEffect(() => {
+    if (view !== "read" || sentence < 0) return
+    const el = readRef.current?.querySelector(`[data-sentence="${sentence}"]`)
+    el?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+  }, [sentence, view])
+
+  const startPlaying = () => {
+    if (!sentences.length) return
+    setView("read")
+    play()
+  }
+
+  const toggle = () => {
+    if (status === "playing") pause()
+    else startPlaying()
+  }
+
+  const pick = useCallback(
+    (index: number) => {
+      // Ignore clicks that end a text selection.
+      if (window.getSelection()?.toString()) return
+      playFrom(index)
+    },
+    [playFrom],
+  )
+
+  const markFor = (range: TextRange | null, kind: "word" | "phrase", s: { start: number; end: number }) => {
+    if (!range || range.start < s.start || range.start >= s.end) return null
+    return { start: range.start - s.start, end: Math.min(s.end, range.end) - s.start, kind }
+  }
+
+  const activeSpan = sentence >= 0 ? sentences[sentence] : null
+  const activeMark = activeSpan
+    ? (markFor(word, "word", activeSpan) ??
+      (piece && (piece.start > activeSpan.start || piece.end < activeSpan.end) ? markFor(piece, "phrase", activeSpan) : null))
+    : null
+
+  const progress = sentences.length && sentence >= 0 ? Math.round(((sentence + 1) / sentences.length) * 100) : 0
+  const charsLeft = activeSpan ? text.length - activeSpan.start : text.length
+  const secondsLeft = charsLeft / (CHARS_PER_SECOND * rate)
+
+  const preview = () => {
+    if (!voice) return
+    const first = sentences[0]?.text.trim()
+    const sample = first && first.length <= 160 ? first : "This is how this voice sounds."
+    speech.preview(voice, sample, rate, pitch)
+  }
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === " " || e.key === "k") {
+      e.preventDefault()
+      toggle()
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault()
+      next()
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault()
+      prev()
+    } else if (e.key === "Escape") {
+      stop()
+    }
+  }
+
+  const unsupported = supported === false
+  const noVoices = supported === true && ready && voices.length === 0
+
+  // The read-along view: sentences with the gaps between them kept as typed.
+  const readAlong = useMemo(() => {
+    const out: React.ReactNode[] = []
+    let cursor = 0
+    sentences.forEach((s, i) => {
+      if (s.start > cursor) out.push(text.slice(cursor, s.start))
+      out.push(i)
+      cursor = s.end
+    })
+    if (cursor < text.length) out.push(text.slice(cursor))
+    return out
+  }, [sentences, text])
 
   return (
     <div className="min-h-screen bg-background">
@@ -212,246 +311,291 @@ export default function TextToSpeech() {
       <ToolPageHeader
         icon={Volume2}
         title="Text to Speech"
-        description="Paste any text and hear it read aloud with natural voices. Adjust speed and pitch. Great for proofreading by ear or accessibility. Free — no tokens needed."
-        category="Voice Tools"
-        gradient="from-sky-500/[0.07]"
+        description="Listen to notes, essays and readings with the voices on your device. Follow along word by word. Free, no tokens."
+        category="Voice & Audio"
         iconColor="text-sky-500"
         iconBg="bg-sky-500/10 border-sky-500/20"
         categoryColor="text-sky-600 dark:text-sky-400"
       />
 
-      {!isSupported && (
-        <div className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-          <div className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl">
-            <p className="text-amber-700 dark:text-amber-300 font-medium text-sm">Your browser does not support the Web Speech Synthesis API.</p>
-            <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">Please use Chrome, Edge, or Safari.</p>
+      <section className="container mx-auto max-w-5xl space-y-6 px-4 py-6">
+        {unsupported ? (
+          <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+            This browser can&apos;t read text aloud. Try a current version of Chrome, Edge, Safari or Firefox.
           </div>
-        </div>
-      )}
+        ) : null}
+        {noVoices ? (
+          <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+            No voices are installed for this browser. Add a voice in your system&apos;s speech settings (on Linux, install
+            speech-dispatcher), then reload this page.
+          </div>
+        ) : null}
 
-      <section className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="grid lg:grid-cols-[2fr,1fr] gap-4 items-start">
-          {/* Main text + controls */}
-          <div className="space-y-4">
-            <Card className="rounded-xl border border-border bg-card p-6">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold">Your Text</h3>
-                  <span className="text-xs text-muted-foreground">{wordCount} words · ~{estimatedTime} min</span>
-                </div>
-
-                <Textarea
-                  placeholder="Paste your essay, article, or any text here to hear it read aloud. Great for catching errors your eyes might miss..."
-                  className="min-h-[280px] resize-none text-base md:text-sm leading-relaxed"
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  aria-label="Text to read aloud"
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+          <div className="min-w-0 rounded-xl border border-border bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
+              <Segmented
+                label="View"
+                hideLabel
+                size="sm"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: "edit", label: "Edit text" },
+                  { value: "read", label: "Read along", disabled: !sentences.length },
+                ]}
+              />
+              <div className="flex items-center gap-1">
+                <ImportTextButton
+                  onText={(t) => {
+                    setText(t)
+                    setView("edit")
+                  }}
                 />
+                {text ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 text-xs text-muted-foreground"
+                    onClick={() => {
+                      setText("")
+                      setView("edit")
+                    }}
+                  >
+                    <X className="mr-1 h-3.5 w-3.5" />
+                    Clear
+                  </Button>
+                ) : null}
+              </div>
+            </div>
 
-                {/* Progress bar */}
-                {isSpeaking && (
-                  <div className="w-full bg-muted rounded-full h-1.5">
-                    <div className="bg-sky-500 h-1.5 rounded-full transition-all duration-300" style={{ width: `${progress}%` }} />
-                  </div>
-                )}
-
-                {/* Live waveform visualization */}
-                {isSpeaking && (
-                  <div className="flex items-end justify-center gap-0.5 h-10 py-1">
-                    {Array.from({ length: 18 }).map((_, i) => (
-                      <div
-                        key={i}
-                        className={`w-1 rounded-full bg-sky-500 ${i % 2 === 0 ? "animate-bounce" : ""}`}
-                        style={{
-                          height: `${8 + Math.abs(Math.sin(i * 0.8)) * 20}px`,
-                          animationDuration: `${0.5 + (i % 5) * 0.15}s`,
-                          opacity: 0.7 + (i % 3) * 0.1,
-                        }}
-                      />
-                    ))}
-                  </div>
-                )}
-
-                {/* Controls */}
-                <div className="flex gap-2">
-                  {!isSpeaking ? (
-                    <Button
-                      className="h-9 px-5 bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium"
-                      onClick={handleSpeak}
-                      disabled={!text.trim() || !isSupported}
-                    >
-                      <Play className="mr-2 h-4 w-4" /> Play
-                    </Button>
+            {view === "edit" ? (
+              <Textarea
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Paste or type the text you want to hear, or import a document."
+                aria-label="Text to read aloud"
+                className="min-h-[300px] resize-y rounded-none border-0 bg-transparent px-4 py-3 text-[15px] leading-relaxed shadow-none focus-visible:ring-0"
+              />
+            ) : (
+              <div
+                ref={readRef}
+                tabIndex={0}
+                onKeyDown={onKeyDown}
+                aria-label="Read-along text. Space plays or pauses, arrow keys move between sentences."
+                className="max-h-[60vh] min-h-[300px] overflow-y-auto whitespace-pre-wrap break-words px-4 py-3 text-[15px] leading-relaxed text-muted-foreground focus-visible:outline-none"
+              >
+                {readAlong.map((node, k) =>
+                  typeof node === "number" ? (
+                    <Sentence
+                      key={`s${node}`}
+                      index={node}
+                      text={sentences[node].text}
+                      active={node === sentence}
+                      mark={node === sentence ? activeMark : null}
+                      onPick={pick}
+                    />
                   ) : (
-                    <>
-                      <Button
-                        className="h-9 px-5 text-sm font-medium"
-                        variant="outline"
-                        onClick={isPaused ? handleResume : handlePause}
-                      >
-                        {isPaused ? <><Play className="mr-2 h-4 w-4" /> Resume</> : <><Pause className="mr-2 h-4 w-4" /> Pause</>}
-                      </Button>
-                      <Button
-                        className="h-9 px-4 text-sm font-medium"
-                        variant="destructive"
-                        onClick={handleStop}
-                      >
-                        <Square className="mr-2 h-3.5 w-3.5" /> Stop
-                      </Button>
-                    </>
+                    <span key={`g${k}`}>{node}</span>
+                  ),
+                )}
+              </div>
+            )}
+
+            <div className="space-y-2 border-t border-border px-3 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-9 w-9"
+                    onClick={prev}
+                    disabled={!sentences.length || unsupported}
+                    aria-label="Previous sentence"
+                    title="Previous sentence"
+                  >
+                    <SkipBack className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    className="h-11 w-11 rounded-full"
+                    onClick={toggle}
+                    disabled={!sentences.length || unsupported || noVoices}
+                    aria-label={status === "playing" ? "Pause" : status === "paused" ? "Resume" : "Play"}
+                  >
+                    {status === "playing" ? <Pause className="h-5 w-5" /> : <Play className="ml-0.5 h-5 w-5" />}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-9 w-9"
+                    onClick={next}
+                    disabled={!sentences.length || unsupported}
+                    aria-label="Next sentence"
+                    title="Next sentence"
+                  >
+                    <SkipForward className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-9 w-9"
+                    onClick={stop}
+                    disabled={!active}
+                    aria-label="Stop"
+                    title="Stop"
+                  >
+                    <Square className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+                <div className="min-w-0 text-right text-xs text-muted-foreground" aria-live="polite">
+                  {sentences.length ? (
+                    sentence >= 0 ? (
+                      <>
+                        Sentence {sentence + 1} of {sentences.length}
+                        {active ? <span className="hidden sm:inline"> · about {formatReadTime(secondsLeft)} left</span> : null}
+                      </>
+                    ) : (
+                      <>
+                        {sentences.length} sentence{sentences.length === 1 ? "" : "s"} · about {formatReadTime(secondsLeft)}
+                      </>
+                    )
+                  ) : (
+                    "Add some text to listen"
                   )}
                 </div>
               </div>
-            </Card>
+              {active ? <Progress value={progress} className="h-1" aria-label="Reading progress" /> : null}
+              {speech.error ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {speech.error}
+                </p>
+              ) : null}
+              {status === "playing" && speech.boundarySupport === false && view === "read" ? (
+                <p className="text-[11px] text-muted-foreground">
+                  This voice doesn&apos;t report word positions, so the current phrase is underlined instead.
+                </p>
+              ) : null}
+            </div>
           </div>
 
-          {/* Settings Sidebar */}
-          <div>
-            <Card className="rounded-xl border border-border bg-card sticky top-20">
-              <CardContent className="p-5">
-                <div className="space-y-6">
-                  <h3 className="text-sm font-semibold">Voice Settings</h3>
+          <aside className="h-fit space-y-5 rounded-xl border border-border bg-card p-4">
+            <div className="space-y-1.5">
+              <label htmlFor="tts-language" className="text-xs font-medium text-muted-foreground">
+                Language
+              </label>
+              <Select value={language} onValueChange={setLanguage} disabled={!voices.length}>
+                <SelectTrigger id="tts-language" className="h-9 text-sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  <SelectItem value={ALL}>All languages ({voices.length})</SelectItem>
+                  {languages.map((l) => (
+                    <SelectItem key={l.code} value={l.code}>
+                      {l.label} ({l.count})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-                  {/* Voice selection */}
-                  <div className="space-y-2">
-                    <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Voice</label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {VOICES.map((v) => (
-                        <button
-                          key={v.value}
-                          onClick={() => setSelectedVoice(v.value)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                            selectedVoice === v.value
-                              ? "bg-sky-500 text-white"
-                              : "bg-muted text-muted-foreground hover:bg-muted/80"
-                          }`}
-                        >
-                          {v.label}
-                        </button>
+            <Segmented
+              label="Voice type"
+              size="sm"
+              value={gender}
+              onChange={setGender}
+              options={[
+                { value: "any", label: "Any" },
+                { value: "female", label: "Female" },
+                { value: "male", label: "Male" },
+              ]}
+            />
+
+            <div className="space-y-1.5">
+              <label htmlFor="tts-voice" className="text-xs font-medium text-muted-foreground">
+                Voice
+              </label>
+              <Select value={voiceURI ?? undefined} onValueChange={setVoiceURI} disabled={!filtered.length}>
+                <SelectTrigger id="tts-voice" className="h-9 text-sm">
+                  <SelectValue placeholder={ready ? "No matching voices" : "Loading voices…"} />
+                </SelectTrigger>
+                <SelectContent className="max-h-80">
+                  {groups.map(([label, list]) => (
+                    <SelectGroup key={label}>
+                      <SelectLabel className="text-[11px] font-medium text-muted-foreground">{label}</SelectLabel>
+                      {list.map((v) => (
+                        <SelectItem key={v.voiceURI} value={v.voiceURI}>
+                          {v.name}
+                          {v.localService ? "" : " (online)"}
+                        </SelectItem>
                       ))}
-                    </div>
-                  </div>
+                    </SelectGroup>
+                  ))}
+                </SelectContent>
+              </Select>
+              {ready && voices.length > 0 && !filtered.length ? (
+                <p className="text-[11px] text-muted-foreground">
+                  No {gender === "any" ? "" : `${gender} `}voices for this language.{" "}
+                  <button type="button" className="underline underline-offset-2" onClick={() => setGender("any")}>
+                    Show all
+                  </button>
+                </p>
+              ) : null}
+              <Button variant="outline" size="sm" className="mt-1 h-8 w-full text-xs" onClick={preview} disabled={!voice}>
+                <Volume2 className="mr-1.5 h-3.5 w-3.5" />
+                Preview voice
+              </Button>
+            </div>
 
-                  {/* Speed */}
-                  <div className="space-y-2">
-                    <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Speed: {rate}x</label>
-                    <Slider min={0.5} max={2} step={0.1} value={[rate]} onValueChange={(v) => setRate(v[0])} />
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>0.5x</span>
-                      <span>1x</span>
-                      <span>2x</span>
-                    </div>
-                  </div>
-
-                  {/* Pitch */}
-                  <div className="space-y-2">
-                    <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Pitch: {pitch}</label>
-                    <Slider min={0.5} max={2} step={0.1} value={[pitch]} onValueChange={(v) => setPitch(v[0])} />
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>Low</span>
-                      <span>Normal</span>
-                      <span>High</span>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-border">
-                    <div className="bg-sky-50 dark:bg-sky-900/20 rounded-lg p-3">
-                      <div className="flex items-center gap-1.5 mb-1.5">
-                        <Sparkles className="h-3.5 w-3.5 text-sky-600" />
-                        <h4 className="text-xs font-semibold text-sky-900 dark:text-sky-300">Pro Tip</h4>
-                      </div>
-                      <p className="text-xs text-sky-700 dark:text-sky-400">
-                        Listening to your essay read aloud helps catch awkward phrasing, run-on sentences, and errors your eyes skip over.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+            <RangeField
+              label="Speed"
+              value={rate}
+              min={0.5}
+              max={2}
+              step={0.05}
+              onChange={setRate}
+              format={formatRate}
+              marks={["0.5x", "1.25x", "2x"]}
+            />
+            <RangeField
+              label="Pitch"
+              value={pitch}
+              min={0.5}
+              max={1.5}
+              step={0.05}
+              onChange={setPitch}
+              format={formatPitch}
+              marks={["Lower", "Normal", "Higher"]}
+            />
+            {rate !== 1 || pitch !== 1 ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-full text-xs text-muted-foreground"
+                onClick={() => {
+                  setRate(1)
+                  setPitch(1)
+                }}
+              >
+                Reset speed and pitch
+              </Button>
+            ) : null}
+            <p className="border-t border-border pt-4 text-[11px] leading-relaxed text-muted-foreground">
+              Uses the voices on your device. Voices marked online are streamed by your browser&apos;s provider; others run
+              offline.
+            </p>
+          </aside>
         </div>
-      </section>
 
-      <section className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 pb-6">
-        {/* ── Informational content ── */}
-        <div className="mt-10 pt-8 border-t border-border space-y-8">
-
-          {/* Features row */}
-          <div className="grid sm:grid-cols-3 gap-6">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Volume2 className="h-4 w-4 text-sky-500" />
-                <h3 className="text-sm font-semibold">Multiple Voices</h3>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">Choose from Default, Male, or Female voice profiles. The browser selects the best available system voice for your chosen preference.</p>
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Sliders className="h-4 w-4 text-sky-500" />
-                <h3 className="text-sm font-semibold">Speed &amp; Pitch Control</h3>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">Adjust playback speed from 0.5× to 2× and pitch from low to high to find the most comfortable listening experience.</p>
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-sky-500" />
-                <h3 className="text-sm font-semibold">Free — No Account Needed</h3>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">Text to speech is completely free and requires no sign-in. No tokens are consumed, no limits on text length.</p>
-            </div>
-          </div>
-
-          {/* Use cases + Tips */}
-          <div className="grid md:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-border p-5 space-y-3">
-              <h3 className="text-sm font-semibold">Perfect for</h3>
-              <ul className="space-y-2.5">
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />
-                  Proofreading your writing by hearing it read back — your ears catch mistakes your eyes miss
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />
-                  Making written content accessible to people with reading difficulties
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />
-                  Previewing how a script or narration sounds before recording
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />
-                  Listening to articles or notes while doing something else
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />
-                  Language learners checking pronunciation of words and phrases
-                </li>
-              </ul>
-            </div>
-            <div className="rounded-xl border border-border p-5 space-y-3">
-              <h3 className="text-sm font-semibold">Tips for best results</h3>
-              <ul className="space-y-2.5">
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-sky-500 font-bold shrink-0">→</span>
-                  Slow the speed to 0.75× when proofreading technical or complex content — it&apos;s easier to catch errors.
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-sky-500 font-bold shrink-0">→</span>
-                  Listen to the first paragraph at normal speed to check the flow, then scan the rest.
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-sky-500 font-bold shrink-0">→</span>
-                  For long text, paste one section at a time to keep the playback focused.
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-sky-500 font-bold shrink-0">→</span>
-                  If a voice sounds robotic, try a different browser — Chrome typically has the best voices.
-                </li>
-              </ul>
-            </div>
-          </div>
-
-        </div>
+        <HowItWorks
+          className="mt-10"
+          steps={[
+            { title: "Add text", body: "Paste, type or import a Word, PDF or text file. Other tools can send their results here too." },
+            { title: "Pick a voice", body: "Choose from every voice on your device, in any language, and set the speed and pitch." },
+            { title: "Listen and follow", body: "The current sentence and word are highlighted. Click any sentence to jump there." },
+          ]}
+        />
+        <RelatedTools className="pt-2" slugs={["speech-to-text", "word-counter", "grammar-checker", "summarizer"]} />
       </section>
 
       <FAQ items={FAQ_ITEMS} />

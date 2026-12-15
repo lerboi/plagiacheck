@@ -85,8 +85,8 @@ const LOOKALIKE: Record<string, string> = {
   "⅓": "1/3", "⅔": "2/3", "⅛": "1/8",
 }
 
-const INVISIBLE_RE = /[­​-‏‪-‮⁠-⁤︀-️﻿]/g
-const SPACES_RE = /[ -   　]/g
+const INVISIBLE_RE = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFE00-\uFE0F\uFEFF]/g
+const SPACES_RE = /[\u2000-\u200A\u202F\u205F\u3000]/g
 
 /** Strip invisible characters and normalise unusual spaces. Keeps U+00A0 (no-break space). */
 export function cleanText(text: string): string {
@@ -187,7 +187,7 @@ export class FontBook {
       return [...look].every((c) => this.find(c.codePointAt(0) ?? 0, 0)) ? look : (LOOKALIKE[look] ?? look)
     }
     if (isEmoji(ch.codePointAt(0) ?? 0)) return ""
-    const stripped = ch.normalize("NFKD").replace(/[̀-ͯ᪰-᫿᷀-᷿⃐-⃿︠-︯]/g, "")
+    const stripped = ch.normalize("NFKD").replace(/[\u0300-\u036F\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]/g, "")
     if (stripped && stripped !== ch) return stripped
     return "?"
   }

@@ -25,11 +25,20 @@ interface ExportActionsProps {
   jpeg?: boolean
   /** Fill for JPG, which has no transparency. */
   jpegBackground?: string
+  /** Scale of the main "Download PNG" button: 2 for charts, 1 for exact-size covers. */
+  primaryScale?: 1 | 2
   className?: string
 }
 
 /** Download as PNG (2x), JPG or SVG, and copy the image or the SVG code. */
-export function ExportActions({ svg, fileName, jpeg = false, jpegBackground = "#ffffff", className }: ExportActionsProps) {
+export function ExportActions({
+  svg,
+  fileName,
+  jpeg = false,
+  jpegBackground = "#ffffff",
+  primaryScale = 2,
+  className,
+}: ExportActionsProps) {
   const { toast } = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -75,8 +84,8 @@ export function ExportActions({ svg, fileName, jpeg = false, jpegBackground = "#
   return (
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
       <div className="inline-flex">
-        <Button size="sm" className="h-9 rounded-r-none" onClick={() => void raster("png", 2)} disabled={!!busy}>
-          {busy === "png2" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
+        <Button size="sm" className="h-9 rounded-r-none" onClick={() => void raster("png", primaryScale)} disabled={!!busy}>
+          {busy === `png${primaryScale}` ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
           Download PNG
         </Button>
         <DropdownMenu>

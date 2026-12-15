@@ -215,8 +215,12 @@ function browserParseHtml(html: string): DomNode {
 
 export async function readDocx(data: ArrayBuffer, opts: ReadDocxOptions = {}): Promise<DocModel> {
   const bytes = new Uint8Array(data)
+  if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
+    // OLE container: an old .doc renamed to .docx, or an encrypted .docx.
+    throw new DocxReadError("This document is password protected or in the older .doc format. Open it in Word, remove any password, and save it as .docx.")
+  }
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
-    throw new DocxReadError("This file isn't a valid .docx. If it's an older .doc file, open it in Word and save it as .docx.")
+    throw new DocxReadError("This file isn't a valid .docx document.")
   }
   let info: DocxInfo | null = null
   try {

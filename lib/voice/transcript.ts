@@ -160,12 +160,12 @@ export function segmentsToText(
   options: { timestamps?: boolean; hours?: boolean } = {},
 ): string {
   return segments
+    .filter((s) => s.text.trim())
     .map((s) => {
       const stamp = options.timestamps && s.start !== null ? `[${formatClock(s.start, options.hours)}] ` : ""
       const who = s.speaker ? `${s.speaker}: ` : ""
       return `${stamp}${who}${s.text.trim()}`
     })
-    .filter((line) => line.trim())
     .join("\n\n")
 }
 

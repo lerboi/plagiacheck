@@ -12,14 +12,14 @@
 import type { Block, ImageBlock, ListItem, ParaProps, ParagraphBlock, Span, TableCell, TableRow } from "./model"
 
 export const MARK = {
-  PARA_OPEN: "",
-  PARA_CLOSE: "",
-  SIZE_OPEN: "",
-  SIZE_CLOSE: "",
-  PAGE_BREAK: "",
+  PARA_OPEN: "\uE000",
+  PARA_CLOSE: "\uE001",
+  SIZE_OPEN: "\uE002",
+  SIZE_CLOSE: "\uE003",
+  PAGE_BREAK: "\uE004",
 } as const
 
-const MARK_RE = /([^]*)|([^]*)|/g
+const MARK_RE = /\uE000([^\uE001]*)\uE001|\uE002([^\uE003]*)\uE003|\uE004/g
 
 export interface DomNode {
   nodeType: number
@@ -301,6 +301,8 @@ function parseList(el: DomNode, ctx: Ctx): Block[] {
       blocks = [{ kind: "paragraph", spans: [], props: {} } as ParagraphBlock, ...blocks]
     }
     const lead = blocks[0] as ParagraphBlock
+    // Word puts a space after the note mark, which mammoth drops; trim what's left.
+    if (notes && lead.spans[0]) lead.spans[0] = { ...lead.spans[0], text: lead.spans[0].text.replace(/^\s+/, "") }
     items.push({ blocks, label: lead.props.label })
   }
   if (!items.length) return []

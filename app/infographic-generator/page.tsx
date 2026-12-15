@@ -1,166 +1,200 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
-import { Nav } from "@/components/nav"
-import { Button } from "@/components/ui/button"
-import { Textarea } from "@/components/ui/textarea"
-import { Loader2, BarChart3, Download, Copy, Layers, Trash2 } from "lucide-react"
-import { useTokenStore, getAuthHeader } from "@/lib/store"
-import { useRouter } from "next/navigation"
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
+import { ArrowDown, ArrowUp, BarChart3, Loader2, Plus, RotateCcw, Sparkles, Trash2, Undo2, X } from "lucide-react"
+
 import { FAQ } from "@/components/FAQ"
-import Link from "next/link"
-import { useToast } from "@/hooks/use-toast"
-import { createClientComponentClient } from "@supabase/auth-helpers-nextjs"
-import type { User } from "@supabase/auth-helpers-nextjs"
-import { ToolSignInPrompt } from "@/components/tool-signin-prompt"
+import { Nav } from "@/components/nav"
+import { ImportTextButton } from "@/components/tool-kit/ImportTextButton"
+import { HowItWorks, RelatedTools } from "@/components/tool-kit/ToolExtras"
 import { ToolPageHeader } from "@/components/tool-page-header"
-import { ResultReveal } from "@/components/plagia-ai/ResultReveal"
-import { sanitizeFilename } from "@/lib/utils"
+import { ToolSignInPrompt } from "@/components/tool-signin-prompt"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { ExportActions } from "@/components/visual/ExportActions"
+import { SvgPreview } from "@/components/visual/SvgPreview"
+import { TokenCost, VisualNotice } from "@/components/visual/VisualNotice"
+import { useHandoff } from "@/hooks/use-handoff"
+import { useToast } from "@/hooks/use-toast"
+import {
+  INFOGRAPHIC_LAYOUTS,
+  INFOGRAPHIC_LIMITS as L,
+  INFOGRAPHIC_THEMES,
+  normalizeInfographicSpec,
+  renderInfographic,
+  type InfographicLayout,
+  type InfographicSpec,
+  type InfographicTheme,
+} from "@/lib/svg-templates"
+import { postVisual, type VisualFailure } from "@/lib/visual/api"
+import { svgDataUrl } from "@/lib/visual/export"
+import { useImageAccount } from "@/lib/visual/use-image-account"
+import { cn, sanitizeFilename } from "@/lib/utils"
 
-const MAX_INPUT_CHARS = 2000
+const PATH = "/infographic-generator"
+const COST = 2
+const MAX_CHARS = 10_000
+const MIN_CHARS = 40
 
+type Stat = { label: string; value: string }
+type Section = { heading: string; body: string }
+
+/** Editor state: same shape as the spec, with every list present. */
+interface Draft {
+  title: string
+  intro: string
+  stats: Stat[]
+  sections: Section[]
+  conclusion: string
+}
+
+const SAMPLE: InfographicSpec = {
+  title: "Your headline goes here",
+  intro: "One or two sentences that set up the topic for the reader.",
+  stats: [
+    { value: "75%", label: "Key figure" },
+    { value: "3x", label: "Another figure" },
+    { value: "12k", label: "Third figure" },
+  ],
+  sections: [
+    { heading: "First point", body: "A short explanation of the first idea." },
+    { heading: "Second point", body: "A short explanation of the second idea." },
+    { heading: "Third point", body: "A short explanation of the third idea." },
+    { heading: "Fourth point", body: "A short explanation of the fourth idea." },
+  ],
+  conclusion: "The main takeaway in one sentence.",
+}
 
 const FAQ_ITEMS = [
   {
-    question: "How is the infographic generated?",
+    question: "What text works best?",
     answer:
-      "The AI structures your text into a spec — title, intro, statistics, sections, and conclusion — and the infographic is then rendered deterministically from that spec as an SVG. Text stays sharp and readable, with none of the garbled lettering typical of AI image generators.",
+      "Articles, essays, reports, lecture notes or a list of facts. Factual text with clear points and a few figures gives the best sections and key numbers. Each run takes up to 10,000 characters, and you can import a .pdf, .docx or .txt file.",
   },
   {
-    question: "What input works best?",
+    question: "Will it add facts or statistics that aren't in my text?",
     answer:
-      "Factual text with clear points and a few numbers or statistics. A paragraph or two about a topic with concrete facts produces a much better layout than a one-line prompt.",
+      "It is told to use only what your text says and to leave the key figures out when your text has none. Still, check every number against your source before you share the infographic, and fix anything in the editor.",
   },
   {
-    question: "Can I edit the result?",
+    question: "Can I edit the infographic?",
     answer:
-      "The output is SVG, so you can open it in any vector editor (Figma, Inkscape, Illustrator) to tweak colors, text, or layout after downloading.",
+      "Yes. Change the title, intro, key figures, sections and takeaway, reorder or remove sections, and switch layout or colours. The preview redraws as you type, and edits are free.",
   },
   {
-    question: "How much does an infographic cost?",
+    question: "Which layout should I choose?",
     answer:
-      "2 image tokens per generation. Failed generations are refunded automatically.",
+      "Classic has a header band, figure cards and numbered sections, and suits most topics. Cards uses large figure tiles and a two-column grid, good for overviews. Steps draws a vertical path, good for processes and how-to guides.",
   },
   {
-    question: "Why does it not look like a photo or illustration?",
+    question: "Which formats can I download?",
     answer:
-      "By design. This tool produces clean, data-focused layouts rather than pictorial art, because spec-based rendering guarantees legible text and consistent structure.",
+      "PNG at double size for slides, posters and social posts, PNG at actual size, or SVG, which stays sharp at any size and opens in Figma, Canva and Illustrator. Copy image puts a PNG on your clipboard.",
+  },
+  {
+    question: "How much does it cost?",
+    answer:
+      "Each infographic uses 2 image tokens. If the run fails or your text doesn't have enough to work with, the tokens are refunded automatically. Edits, layout and colour changes are free.",
   },
 ]
 
-export default function InfographicGenerator() {
-  const [text, setText] = useState("")
-  const [svgOutput, setSvgOutput] = useState("")
-  const [title, setTitle] = useState("")
-  const [isProcessing, setIsProcessing] = useState(false)
-  const [needsSignIn, setNeedsSignIn] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const { remainingImageTokens, syncImageBalance } = useTokenStore()
-  const router = useRouter()
+interface InfographicResponse {
+  result: { svg: string; title: string; spec?: InfographicSpec }
+  remainingImageTokens?: number
+}
+
+function toDraft(spec: InfographicSpec): Draft {
+  return {
+    title: spec.title,
+    intro: spec.intro ?? "",
+    stats: spec.stats?.map((s) => ({ ...s })) ?? [],
+    sections: spec.sections?.map((s) => ({ ...s })) ?? [],
+    conclusion: spec.conclusion ?? "",
+  }
+}
+
+function move<T>(list: T[], from: number, to: number): T[] {
+  if (to < 0 || to >= list.length) return list
+  const next = list.slice()
+  const [item] = next.splice(from, 1)
+  next.splice(to, 0, item)
+  return next
+}
+
+export default function InfographicGeneratorPage() {
+  const { user, ready, balance, balanceKnown, syncImageBalance } = useImageAccount()
   const { toast } = useToast()
-  const supabase = createClientComponentClient()
-  const [user, setUser] = useState<User | null>(null)
-  const svgContainerRef = useRef<HTMLDivElement>(null)
-  const generationRef = useRef(0)
 
-  const IMAGE_TOKEN_COST = 2
+  const [text, setText] = useState("")
+  const [layout, setLayout] = useState<InfographicLayout>("classic")
+  const [theme, setTheme] = useState<InfographicTheme>("ocean")
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [original, setOriginal] = useState<Draft | null>(null)
+  const [running, setRunning] = useState(false)
+  const [failure, setFailure] = useState<VisualFailure | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  const resultRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const checkSession = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      setUser(session?.user || null)
+  useEffect(() => () => abortRef.current?.abort(), [])
+
+  const fill = (t: string) => {
+    if (t.length > MAX_CHARS) {
+      toast({ title: "Text shortened", description: `Only the first ${MAX_CHARS.toLocaleString()} characters were kept.` })
     }
-    checkSession()
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user || null)
-    })
-    return () => { authListener.subscription.unsubscribe() }
-  }, [supabase.auth])
+    setText(t.slice(0, MAX_CHARS))
+  }
+  useHandoff(fill)
 
-  const handleGenerate = async () => {
-    if (!user) { setNeedsSignIn(true); return }
-    setNeedsSignIn(false)
-    if (!text.trim()) return
+  const deferredDraft = useDeferredValue(draft)
+  const svg = useMemo(() => (deferredDraft ? renderInfographic(deferredDraft, { layout, theme }) : ""), [deferredDraft, layout, theme])
+  const layoutCards = useMemo(
+    () => INFOGRAPHIC_LAYOUTS.map((l) => ({ ...l, src: svgDataUrl(renderInfographic(SAMPLE, { layout: l.value, theme })) })),
+    [theme],
+  )
 
-    if (IMAGE_TOKEN_COST > remainingImageTokens) {
-      toast({ title: "Not enough image tokens", description: "Purchase image tokens to generate infographics.", variant: "destructive" })
-      router.push("/pricing")
+  const generate = async () => {
+    if (running || text.trim().length < MIN_CHARS) return
+    if (!user) {
+      setFailure({ kind: "signin", status: 401, message: "Sign in to use this tool." })
       return
     }
-
-    const generation = ++generationRef.current
-    setIsProcessing(true)
-    setSvgOutput("")
-    setTitle("")
-    setError(null)
-
-    try {
-      const authHeader = await getAuthHeader()
-      const response = await fetch("/api/generate-image", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeader },
-        body: JSON.stringify({ text, tool: "infographic" }),
-      })
-
-      if (response.status === 401) { router.push("/signin?next=/infographic-generator"); return }
-      if (response.status === 402) {
-        toast({ title: "Not enough image tokens", description: "Purchase image tokens to generate infographics.", variant: "destructive" })
-        await syncImageBalance()
-        router.push("/pricing")
-        return
-      }
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || "Failed to generate infographic")
-      if (generation !== generationRef.current) return
-
-      setSvgOutput(data.result.svg || "")
-      setTitle(data.result.title || "Infographic")
-      await syncImageBalance(data.remainingImageTokens)
-
-      toast({ title: "Infographic Generated", description: `"${data.result.title}" with ${data.result.pointCount || 0} key points`, variant: "success" })
-    } catch (err) {
-      if (generation !== generationRef.current) return
-      const msg = err instanceof Error ? err.message : "Failed to generate"
-      setError(msg)
-      toast({ title: "Error", description: msg, variant: "destructive" })
-    } finally {
-      setIsProcessing(false)
+    setFailure(null)
+    setRunning(true)
+    const controller = new AbortController()
+    abortRef.current = controller
+    const res = await postVisual<InfographicResponse>(
+      "/api/generate-image",
+      { text: text.trim(), tool: "infographic", options: { layout, theme } },
+      controller.signal,
+    )
+    setRunning(false)
+    if (!res.ok) {
+      if (res.failure) setFailure(res.failure)
+      if (res.failure?.kind === "tokens") void syncImageBalance(null)
+      return
     }
-  }
-
-  const handleClear = () => {
-    generationRef.current++
-    setText("")
-    setSvgOutput("")
-    setTitle("")
-    setError(null)
-  }
-
-  const handleDownload = () => {
-    if (!svgOutput) return
-    const blob = new Blob([svgOutput], { type: "image/svg+xml" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `${sanitizeFilename(title, "infographic")}.svg`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    setTimeout(() => URL.revokeObjectURL(url), 0)
-    toast({ title: "Downloaded!", description: "SVG file saved", variant: "success" })
-  }
-
-  const handleCopySvg = async () => {
-    if (!svgOutput) return
-    try {
-      await navigator.clipboard.writeText(svgOutput)
-      toast({ title: "Copied!", description: "SVG code copied to clipboard", variant: "success" })
-    } catch {
-      toast({ title: "Copy failed", description: "Could not access the clipboard", variant: "destructive" })
+    void syncImageBalance(res.data.remainingImageTokens ?? null)
+    const spec = normalizeInfographicSpec(res.data.result.spec ?? null)
+    if (!spec) {
+      setFailure({ kind: "retry", status: 502, message: "The infographic came back incomplete. Please try again." })
+      return
     }
+    const d = toDraft(spec)
+    setDraft(d)
+    setOriginal(d)
+    requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))
   }
 
-  const wordCount = text.split(/\s+/).filter(Boolean).length
+  const update = (patch: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...patch } : d))
+  const setStat = (i: number, patch: Partial<Stat>) =>
+    setDraft((d) => (d ? { ...d, stats: d.stats.map((s, k) => (k === i ? { ...s, ...patch } : s)) } : d))
+  const setSection = (i: number, patch: Partial<Section>) =>
+    setDraft((d) => (d ? { ...d, sections: d.sections.map((s, k) => (k === i ? { ...s, ...patch } : s)) } : d))
+
+  const edited = !!draft && !!original && JSON.stringify(draft) !== JSON.stringify(original)
+  const tooShort = text.trim().length > 0 && text.trim().length < MIN_CHARS
+  const fileName = sanitizeFilename(draft?.title, "infographic")
 
   return (
     <div className="min-h-screen bg-background">
@@ -168,168 +202,353 @@ export default function InfographicGenerator() {
       <ToolPageHeader
         icon={BarChart3}
         title="Infographic Generator"
-        description="Paste any article, essay, or report and get a beautiful visual infographic that highlights the key points and data. Download as SVG."
-        category="Visual Tools"
-        gradient="from-amber-500/[0.07]"
+        description="Paste an article, essay or notes and get an infographic of the key points and figures. Edit any text, change the layout and colours, and download a PNG or SVG."
+        category="Image & Visual"
         iconColor="text-amber-500"
         iconBg="bg-amber-500/10 border-amber-500/20"
         categoryColor="text-amber-600 dark:text-amber-400"
       />
 
-      <section className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4">
-        <div className="grid lg:grid-cols-2 gap-4">
-          {/* Left: Input */}
-          <div className="rounded-xl border border-border bg-card p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">Your Text</span>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground tabular-nums">{wordCount} words · {text.length}/{MAX_INPUT_CHARS}</span>
-                <Button variant="ghost" size="sm" onClick={handleClear} disabled={isProcessing} className="h-7 text-xs text-destructive hover:text-destructive">
-                  <Trash2 className="h-3.5 w-3.5 mr-1" />
-                  Clear
-                </Button>
+      <section className="container mx-auto max-w-5xl space-y-6 px-4 py-6">
+        <div className="space-y-5 rounded-xl border border-border bg-card p-4 sm:p-5">
+          {ready && !user ? <ToolSignInPrompt href={`/signin?next=${encodeURIComponent(PATH)}`} /> : null}
+
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="info-text" className="text-xs font-medium text-muted-foreground">
+                Your text
+              </label>
+              <div className="flex items-center gap-1">
+                <ImportTextButton onText={(t) => fill(t)} />
+                {text ? (
+                  <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setText("")}>
+                    <Trash2 className="mr-1 h-3.5 w-3.5" />
+                    Clear
+                  </Button>
+                ) : null}
               </div>
             </div>
-
             <Textarea
-              placeholder="Paste your article, essay, report, or any text you want to turn into an infographic..."
-              className="min-h-[320px] resize-none text-base md:text-sm leading-relaxed"
+              id="info-text"
               value={text}
-              maxLength={MAX_INPUT_CHARS}
-              onChange={(e) => setText(e.target.value.slice(0, MAX_INPUT_CHARS))}
+              onChange={(e) => setText(e.target.value.slice(0, MAX_CHARS))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault()
+                  void generate()
+                }
+              }}
+              placeholder="Paste an article, report, essay or your notes. The key points and figures become the infographic."
+              className="min-h-[180px] resize-y text-sm leading-relaxed"
+              maxLength={MAX_CHARS}
             />
-
-            {error && (
-              <p className="text-xs text-destructive">{error}</p>
-            )}
-
-            {!!user && IMAGE_TOKEN_COST > remainingImageTokens && (
-              <p className="text-xs text-amber-600 dark:text-amber-400">
-                Need {IMAGE_TOKEN_COST} image tokens — you have {remainingImageTokens}.{" "}
-                <Link href="/pricing" className="underline font-medium">Get more</Link>
-              </p>
-            )}
-
-            {needsSignIn && !user && <ToolSignInPrompt href="/signin?next=/infographic-generator" />}
-
-            <Button
-              className="h-9 px-5 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium"
-              onClick={handleGenerate}
-              disabled={isProcessing || !text.trim() || (!!user && IMAGE_TOKEN_COST > remainingImageTokens)}
-            >
-              {isProcessing ? (
-                <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Generating...</>
-              ) : (
-                <><BarChart3 className="mr-2 h-4 w-4" />Generate Infographic ({IMAGE_TOKEN_COST} image tokens)</>
-              )}
-            </Button>
+            <p className="flex justify-between gap-2 text-[11px] text-muted-foreground">
+              <span>{tooShort ? `Add a little more text (at least ${MIN_CHARS} characters).` : "Facts and figures come only from your text."}</span>
+              <span className={cn("shrink-0 tabular-nums", text.length > MAX_CHARS * 0.95 && "text-amber-600 dark:text-amber-400")}>
+                {text.length.toLocaleString()}/{MAX_CHARS.toLocaleString()}
+              </span>
+            </p>
           </div>
 
-          {/* Right: Output */}
-          <div className="rounded-xl border border-border bg-card p-5 space-y-4">
-            <span className="text-sm font-medium">Generated Infographic</span>
+          <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_auto]">
+            <div className="space-y-1.5">
+              <div id="layout-label" className="text-xs font-medium text-muted-foreground">
+                Layout
+              </div>
+              <div role="radiogroup" aria-labelledby="layout-label" className="grid grid-cols-3 gap-2">
+                {layoutCards.map((l) => {
+                  const active = layout === l.value
+                  return (
+                    <button
+                      key={l.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setLayout(l.value)}
+                      title={l.hint}
+                      className={cn(
+                        "overflow-hidden rounded-lg border text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        active ? "border-foreground/50 ring-1 ring-foreground/30" : "border-border hover:border-foreground/25",
+                      )}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={l.src} alt="" className="block aspect-[4/3] w-full bg-muted object-cover object-top" />
+                      <span className="block px-2 py-1.5">
+                        <span className="block text-xs font-medium">{l.label}</span>
+                        <span className="hidden text-[11px] leading-snug text-muted-foreground sm:block">{l.hint}</span>
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <div id="theme-label" className="text-xs font-medium text-muted-foreground">
+                Colours
+              </div>
+              <div role="radiogroup" aria-labelledby="theme-label" className="grid grid-cols-4 gap-2 md:grid-cols-2">
+                {(Object.keys(INFOGRAPHIC_THEMES) as InfographicTheme[]).map((key) => {
+                  const t = INFOGRAPHIC_THEMES[key]
+                  const active = theme === key
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setTheme(key)}
+                      className={cn(
+                        "flex flex-col items-center gap-1.5 rounded-lg border px-3 py-2 text-[11px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex-row",
+                        active ? "border-foreground/50 ring-1 ring-foreground/30" : "border-border hover:border-foreground/25",
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-5 w-5 shrink-0 rounded-full border border-border"
+                        style={{ background: `linear-gradient(135deg, ${t.header[0]}, ${t.header[1]} 55%, ${t.accents[1]})` }}
+                      />
+                      {t.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
 
-            {/* Metadata strip */}
-            <ResultReveal show={!!svgOutput}>
-              <div className="flex items-center gap-3 px-4 py-2.5 rounded-t-xl border border-b-0 border-border bg-card text-xs">
-                {title && <span className="font-medium">{title}</span>}
-                <div className="ml-auto flex gap-1">
-                  <Button variant="ghost" size="sm" className="h-6 text-xs px-2 gap-1" onClick={handleCopySvg}><Copy className="h-3 w-3" />SVG</Button>
-                  <Button variant="ghost" size="sm" className="h-6 text-xs px-2 gap-1" onClick={handleDownload}><Download className="h-3 w-3" />Download</Button>
+          <div className="flex flex-col items-stretch gap-1.5 sm:ml-auto sm:w-64">
+            <Button className="h-10 w-full" onClick={() => void generate()} disabled={running || text.trim().length < MIN_CHARS}>
+              {running ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+              {running ? "Building infographic..." : draft ? "Generate a new one" : "Generate infographic"}
+            </Button>
+            <TokenCost cost={COST} balance={balance} balanceKnown={balanceKnown} signedIn={!!user} />
+          </div>
+        </div>
+
+        <VisualNotice failure={failure} path={PATH} onRetry={() => void generate()} onDismiss={() => setFailure(null)} />
+
+        {running && !draft ? (
+          <div className="flex h-72 items-center justify-center rounded-xl border border-dashed border-border bg-card/40" aria-live="polite">
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Pulling out the key points and figures...
+            </p>
+          </div>
+        ) : null}
+
+        {draft ? (
+          <div ref={resultRef} className="grid scroll-mt-24 gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+            <div className="min-w-0 space-y-3 lg:sticky lg:top-20 lg:self-start">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <ExportActions svg={svg} fileName={fileName} />
+                <div className="flex items-center gap-1">
+                  {edited ? (
+                    <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setDraft(original)}>
+                      <Undo2 className="mr-1 h-3.5 w-3.5" />
+                      Undo edits
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 text-xs"
+                    onClick={() => {
+                      setDraft(null)
+                      setOriginal(null)
+                    }}
+                  >
+                    <RotateCcw className="mr-1 h-3.5 w-3.5" />
+                    Start over
+                  </Button>
                 </div>
               </div>
-            </ResultReveal>
-            <div ref={svgContainerRef} className={`overflow-hidden p-4 ${svgOutput ? "rounded-b-xl border border-border bg-white shadow-sm" : "rounded-xl border border-border bg-card dark:bg-card min-h-[320px] flex items-center justify-center"}`}>
-              {svgOutput
-                ? <div dangerouslySetInnerHTML={{ __html: svgOutput }} className="w-full [&>svg]:w-full [&>svg]:h-auto" />
-                : <div className="text-center text-muted-foreground/40"><BarChart3 className="h-8 w-8 mx-auto mb-2 opacity-40" /><p className="text-xs">Infographic appears here</p></div>
-              }
+              <div className="lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto lg:rounded-xl">
+                <SvgPreview svg={svg} alt={`Infographic: ${draft.title}`} busy={running} />
+              </div>
+            </div>
+
+            <div className="min-w-0 space-y-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-sm font-medium">Edit the content</h2>
+                <p className="text-[11px] text-muted-foreground">Changes are free.</p>
+              </div>
+
+              <div className="space-y-4 rounded-xl border border-border bg-card p-4">
+                <Field label="Title" htmlFor="info-title">
+                  <Input id="info-title" value={draft.title} onChange={(e) => update({ title: e.target.value })} maxLength={L.title} className="h-9" />
+                </Field>
+                <Field label="Intro" htmlFor="info-intro">
+                  <Textarea
+                    id="info-intro"
+                    value={draft.intro}
+                    onChange={(e) => update({ intro: e.target.value })}
+                    maxLength={L.intro}
+                    placeholder="Optional"
+                    className="min-h-[64px] resize-y text-sm"
+                  />
+                </Field>
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">Key figures</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs"
+                    disabled={draft.stats.length >= L.stats}
+                    onClick={() => update({ stats: [...draft.stats, { value: "", label: "" }] })}
+                  >
+                    <Plus className="mr-1 h-3.5 w-3.5" />
+                    Add
+                  </Button>
+                </div>
+                {draft.stats.length === 0 ? (
+                  <p className="text-[11px] text-muted-foreground">No figures. Add up to {L.stats}, such as 82% or $4.2B.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {draft.stats.map((s, i) => (
+                      <li key={i} className="flex items-center gap-2">
+                        <Input
+                          value={s.value}
+                          onChange={(e) => setStat(i, { value: e.target.value })}
+                          maxLength={L.statValue}
+                          aria-label={`Figure ${i + 1} value`}
+                          placeholder="82%"
+                          className="h-9 w-24 shrink-0 font-medium tabular-nums"
+                        />
+                        <Input
+                          value={s.label}
+                          onChange={(e) => setStat(i, { label: e.target.value })}
+                          maxLength={L.statLabel}
+                          aria-label={`Figure ${i + 1} label`}
+                          placeholder="What it measures"
+                          className="h-9 min-w-0 flex-1"
+                        />
+                        <IconButton label={`Remove figure ${i + 1}`} onClick={() => update({ stats: draft.stats.filter((_, k) => k !== i) })}>
+                          <X className="h-3.5 w-3.5" />
+                        </IconButton>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">Sections</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs"
+                    disabled={draft.sections.length >= L.sections}
+                    onClick={() => update({ sections: [...draft.sections, { heading: "", body: "" }] })}
+                  >
+                    <Plus className="mr-1 h-3.5 w-3.5" />
+                    Add
+                  </Button>
+                </div>
+                <ol className="space-y-3">
+                  {draft.sections.map((s, i) => (
+                    <li key={i} className="space-y-1.5 rounded-lg border border-border/70 bg-background/40 p-2.5">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-5 shrink-0 text-center font-mono text-[11px] text-muted-foreground">{i + 1}</span>
+                        <Input
+                          value={s.heading}
+                          onChange={(e) => setSection(i, { heading: e.target.value })}
+                          maxLength={L.heading}
+                          aria-label={`Section ${i + 1} heading`}
+                          placeholder="Heading"
+                          className="h-8 min-w-0 flex-1 font-medium"
+                        />
+                        <IconButton label={`Move section ${i + 1} up`} disabled={i === 0} onClick={() => update({ sections: move(draft.sections, i, i - 1) })}>
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </IconButton>
+                        <IconButton
+                          label={`Move section ${i + 1} down`}
+                          disabled={i === draft.sections.length - 1}
+                          onClick={() => update({ sections: move(draft.sections, i, i + 1) })}
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </IconButton>
+                        <IconButton label={`Remove section ${i + 1}`} onClick={() => update({ sections: draft.sections.filter((_, k) => k !== i) })}>
+                          <X className="h-3.5 w-3.5" />
+                        </IconButton>
+                      </div>
+                      <Textarea
+                        value={s.body}
+                        onChange={(e) => setSection(i, { body: e.target.value })}
+                        maxLength={L.body}
+                        aria-label={`Section ${i + 1} text`}
+                        className="min-h-[60px] resize-y text-sm"
+                      />
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <div className="rounded-xl border border-border bg-card p-4">
+                <Field label="Takeaway" htmlFor="info-conclusion">
+                  <Textarea
+                    id="info-conclusion"
+                    value={draft.conclusion}
+                    onChange={(e) => update({ conclusion: e.target.value })}
+                    maxLength={L.conclusion}
+                    placeholder="Optional"
+                    className="min-h-[60px] resize-y text-sm"
+                  />
+                </Field>
+              </div>
             </div>
           </div>
-        </div>
+        ) : null}
 
-        {/* ── Informational content ── */}
-        <div className="mt-10 pt-8 border-t border-border space-y-8">
-
-          {/* Features row */}
-          <div className="grid sm:grid-cols-3 gap-6">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <BarChart3 className="h-4 w-4 text-amber-500" />
-                <h3 className="text-sm font-semibold">Key Point Extraction</h3>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">The AI reads your text and identifies the most important facts, statistics, and takeaways to feature in the infographic.</p>
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Layers className="h-4 w-4 text-amber-500" />
-                <h3 className="text-sm font-semibold">Professional Layout</h3>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">Outputs a structured vertical layout with a title, highlighted statistics, numbered points, and a conclusion section.</p>
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Download className="h-4 w-4 text-amber-500" />
-                <h3 className="text-sm font-semibold">SVG Export</h3>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">Download the infographic as a scalable SVG file for use in blog posts, presentations, social media, or printed materials.</p>
-            </div>
-          </div>
-
-          {/* Use cases + Tips */}
-          <div className="grid md:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-border p-5 space-y-3">
-              <h3 className="text-sm font-semibold">Perfect for</h3>
-              <ul className="space-y-2.5">
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                  Turning long blog posts into shareable social media graphics
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                  Creating visual summaries of research papers or reports
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                  Making educational handouts from textbook chapters
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                  Producing data visualisations for marketing campaigns
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                  Summarising complex topics for non-technical audiences
-                </li>
-              </ul>
-            </div>
-            <div className="rounded-xl border border-border p-5 space-y-3">
-              <h3 className="text-sm font-semibold">Tips for best results</h3>
-              <ul className="space-y-2.5">
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-amber-500 font-bold shrink-0">→</span>
-                  Paste 200–500 words for the best balance — too little produces sparse output, too much causes the AI to over-generalise.
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-amber-500 font-bold shrink-0">→</span>
-                  Include statistics and numbers in your text — the AI highlights them prominently in the infographic.
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-amber-500 font-bold shrink-0">→</span>
-                  Use the Summarizer first to condense very long documents, then feed the summary into the Infographic Generator.
-                </li>
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <span className="text-amber-500 font-bold shrink-0">→</span>
-                  SVGs can be edited in Figma or Illustrator to adjust colours, fonts, or layout after generation.
-                </li>
-              </ul>
-            </div>
-          </div>
-
-        </div>
+        <HowItWorks
+          className="mt-10"
+          steps={[
+            { title: "Paste your text", body: "An article, essay, report or notes. Import a PDF or Word file if you prefer." },
+            { title: "Pick a layout", body: "Classic, Cards or Steps, in one of four colour themes. Switch any time." },
+            { title: "Edit and download", body: "Fix any wording or figure, then save a PNG or SVG." },
+          ]}
+        />
+        <RelatedTools className="pt-2" title="More visual tools" slugs={["chart-generator", "thumbnail-generator", "summarizer"]} />
       </section>
 
       <FAQ items={FAQ_ITEMS} />
     </div>
+  )
+}
+
+function Field({ label, htmlFor, children }: { label: string; htmlFor: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={htmlFor} className="text-xs font-medium text-muted-foreground">
+        {label}
+      </label>
+      {children}
+    </div>
+  )
+}
+
+function IconButton({
+  label,
+  onClick,
+  disabled,
+  children,
+}: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-30"
+    >
+      {children}
+    </button>
   )
 }

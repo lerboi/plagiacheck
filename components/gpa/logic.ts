@@ -114,7 +114,10 @@ export interface CourseRow {
   id: string
   name: string
   credits: string
-  grade: string
+  /** Letter grade, used by the letter scale. */
+  letter: string
+  /** Percentage, used by the percentage scales. Kept separately so switching scales loses nothing. */
+  percent: string
 }
 
 export interface Semester {
@@ -132,8 +135,8 @@ export interface CourseValue {
 
 export function courseValue(c: CourseRow, scale: ScaleId, aPlus43: boolean): CourseValue {
   const credits = num(c.credits) ?? 0
-  if (scale === "us-letter") return { value: letterPoints(c.grade, aPlus43), credits }
-  const pct = num(c.grade)
+  if (scale === "us-letter") return { value: letterPoints(c.letter, aPlus43), credits }
+  const pct = num(c.percent)
   if (pct === null || pct < 0) return { value: null, credits }
   if (scale === "us-percent") {
     const letter = percentToLetter(pct)

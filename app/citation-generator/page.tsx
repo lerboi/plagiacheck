@@ -108,7 +108,9 @@ export default function CitationGeneratorPage() {
   const [query, setQuery] = useState("")
   const [looking, setLooking] = useState(false)
   const [lookupError, setLookupError] = useState<string | null>(null)
-  const [draft, setDraft] = useState<Draft | null>(null)
+  const [draft, setDraftState] = useState<Draft | null>(null)
+  // Bumped whenever a new draft opens, so the form remounts and scrolls into view.
+  const [formKey, setFormKey] = useState(0)
   const [copiedAll, setCopiedAll] = useState(false)
   const queryRef = useRef<HTMLInputElement>(null)
   const autoRan = useRef(false)
@@ -116,6 +118,12 @@ export default function CitationGeneratorPage() {
   useEffect(() => {
     if (style === "chicago-nb" || style === "chicago-ad") setChicagoSystem(style)
   }, [style])
+
+  const openDraft = useCallback((d: Draft | null) => {
+    setDraftState(d)
+    if (d) setFormKey((k) => k + 1)
+  }, [])
+  const setDraft = setDraftState
 
   const entries = useMemo(() => formatBibliography(project.items, style), [project.items, style])
   const detected = query.trim() ? detectQuery(query) : null
@@ -138,17 +146,17 @@ export default function CitationGeneratorPage() {
       const fields: CitationFields = { ...parsed.data.fields }
       if (fields.url && !fields.accessed) fields.accessed = todayIso()
       if (!fields.authors.length) fields.authors = [{ kind: "person", given: "", family: "" }]
-      setDraft({ type: parsed.data.type, fields, note: data.note || "Found it. Check the details, then add it to your list." })
+      openDraft({ type: parsed.data.type, fields, note: data.note || "Found it. Check the details, then add it to your list." })
       setQuery("")
     } catch (err) {
       const message = err instanceof Error ? err.message : "That lookup didn't work."
       const blank = [{ kind: "person" as const, given: "", family: "" }]
       // Open the form with what we already know so the user can finish by hand.
       if (d.kind === "url") {
-        setDraft({ type: "website", fields: { authors: blank, url: d.value, accessed: todayIso() }, note: `${message} Fill in the details below.` })
+        openDraft({ type: "website", fields: { authors: blank, url: d.value, accessed: todayIso() }, note: `${message} Fill in the details below.` })
         setQuery("")
       } else if (d.kind === "doi") {
-        setDraft({ type: "journal", fields: { authors: blank, doi: d.value }, note: `${message} Fill in the details below.` })
+        openDraft({ type: "journal", fields: { authors: blank, doi: d.value }, note: `${message} Fill in the details below.` })
         setQuery("")
       } else {
         setLookupError(message)
@@ -156,7 +164,7 @@ export default function CitationGeneratorPage() {
     } finally {
       setLooking(false)
     }
-  }, [])
+  }, [openDraft])
 
   // /citation-generator?q=<link|doi|isbn> pre-fills and runs the lookup once.
   useEffect(() => {
@@ -186,7 +194,7 @@ export default function CitationGeneratorPage() {
     if (!c) return
     const fields: CitationFields = JSON.parse(JSON.stringify(c.fields))
     if (!fields.authors.length) fields.authors = [{ kind: "person", given: "", family: "" }]
-    setDraft({ id, type: c.type, fields })
+    openDraft({ id, type: c.type, fields })
   }
 
   const remove = (id: string) => {
@@ -353,7 +361,7 @@ export default function CitationGeneratorPage() {
             </p>
             <button
               type="button"
-              onClick={() => setDraft(emptyDraft())}
+              onClick={() => openDraft(emptyDraft())}
               className="font-medium text-foreground/80 underline decoration-border underline-offset-4 hover:decoration-foreground"
             >
               Enter details manually
@@ -361,7 +369,9 @@ export default function CitationGeneratorPage() {
           </div>
         </div>
 
-        {draft ? <CitationForm draft={draft} style={style} onChange={setDraft} onSubmit={submitDraft} onCancel={() => setDraft(null)} /> : null}
+        {draft ? (
+          <CitationForm key={formKey} draft={draft} style={style} onChange={setDraft} onSubmit={submitDraft} onCancel={() => setDraft(null)} />
+        ) : null}
 
         {/* Bibliography */}
         <div className="overflow-hidden rounded-xl border border-border bg-card">

@@ -491,7 +491,6 @@ export function AudioSourcePanel({
             </Button>
           </div>
 
-          {/* eslint-disable-next-line jsx-a11y/media-has-caption -- the transcript below is the caption */}
           <audio ref={audioRef} src={source.url} controls preload="metadata" className="h-10 w-full" />
 
           {prep.status === "preparing" ? (

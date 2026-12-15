@@ -43,10 +43,10 @@ export function CitationForm({ draft, style, onChange, onSubmit, onCancel }: Cit
   const set = (patch: Partial<CitationFields>) => onChange({ ...draft, fields: { ...fields, ...patch } })
   const typeMeta = SOURCE_TYPES.find((t) => t.value === type) ?? SOURCE_TYPES[0]
 
-  // Bring the form into view when it opens or switches to another entry.
+  // Bring the form into view when it opens (the page remounts it for each new draft).
   useEffect(() => {
     rootRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
-  }, [draft.id])
+  }, [])
 
   const previewCitation: Citation = useMemo(() => ({ id: "preview", type, fields, createdAt: 0 }), [type, fields])
   const preview = useMemo(() => formatReference(previewCitation, style), [previewCitation, style])
