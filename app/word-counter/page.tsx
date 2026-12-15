@@ -308,7 +308,7 @@ export default function WordCounterPage() {
               onMouseUp={updateSelection}
               placeholder="Type or paste your text, or import a Word or PDF file."
               aria-label="Text to count"
-              className="min-h-[360px] flex-1 resize-y rounded-none border-0 bg-transparent px-4 py-3 text-[15px] leading-relaxed shadow-none focus-visible:ring-0"
+              className="min-h-[360px] flex-1 resize-y rounded-none border-0 bg-transparent px-4 py-3 leading-relaxed shadow-none md:text-[15px] focus-visible:ring-0"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2 text-xs text-muted-foreground" aria-live="polite">
@@ -360,7 +360,7 @@ export default function WordCounterPage() {
                 onChange={(e) => setGoal(e.target.value.replace(/[^\d]/g, "").slice(0, 7))}
                 placeholder={goalKind === "words" ? "e.g. 1500" : "e.g. 280"}
                 aria-label={`Target number of ${goalKind}`}
-                className="h-9 text-sm"
+                className="h-9"
               />
               {goalValue ? (
                 <div className="space-y-1.5">

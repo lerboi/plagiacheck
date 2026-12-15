@@ -353,7 +353,7 @@ export default function AudioSummarizerPage() {
                     : "The transcript appears here as each part is done. You can edit it before summarising."
                 }
                 aria-label="Transcript"
-                className="min-h-[220px] resize-y rounded-none border-0 bg-transparent px-4 py-3 text-sm leading-relaxed shadow-none focus-visible:ring-0"
+                className="min-h-[220px] resize-y rounded-none border-0 bg-transparent px-4 py-3 leading-relaxed shadow-none focus-visible:ring-0"
               />
               {tooLong ? (
                 <p className="border-t border-border px-4 py-2 text-[11px] text-amber-600 dark:text-amber-400">

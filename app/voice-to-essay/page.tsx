@@ -285,7 +285,7 @@ export default function VoiceToEssayPage() {
                     : "Your transcript appears here. Edit it, or add notes of your own before writing."
                 }
                 aria-label="Notes for the essay"
-                className="min-h-[220px] resize-y rounded-none border-0 bg-transparent px-4 py-3 text-sm leading-relaxed shadow-none focus-visible:ring-0"
+                className="min-h-[220px] resize-y rounded-none border-0 bg-transparent px-4 py-3 leading-relaxed shadow-none focus-visible:ring-0"
               />
               {tooLong ? (
                 <p className="border-t border-border px-4 py-2 text-[11px] text-amber-600 dark:text-amber-400">
@@ -313,7 +313,7 @@ export default function VoiceToEssayPage() {
                 value={question}
                 onChange={(e) => setQuestion(e.target.value.slice(0, 600))}
                 placeholder="e.g. Should cities ban cars?"
-                className="h-9 text-sm"
+                className="h-9"
               />
             </div>
             <div className="space-y-2 border-t border-border pt-4">
@@ -366,7 +366,7 @@ export default function VoiceToEssayPage() {
                 value={result.essay}
                 onChange={(e) => setResult((r) => (r ? { ...r, essay: e.target.value } : r))}
                 aria-label="Essay"
-                className="bg-transparent text-[15px] leading-7 focus-visible:outline-none"
+                className="bg-transparent text-base leading-7 focus-visible:outline-none sm:text-[15px]"
               />
             </div>
             <details className="border-t border-border px-4 py-3 text-sm">

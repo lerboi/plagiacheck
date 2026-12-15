@@ -375,7 +375,7 @@ export default function TextToSpeechPage() {
                 onChange={(e) => setText(e.target.value)}
                 placeholder="Paste or type the text you want to hear, or import a document."
                 aria-label="Text to read aloud"
-                className="min-h-[300px] resize-y rounded-none border-0 bg-transparent px-4 py-3 text-[15px] leading-relaxed shadow-none focus-visible:ring-0"
+                className="min-h-[300px] resize-y rounded-none border-0 bg-transparent px-4 py-3 leading-relaxed shadow-none md:text-[15px] focus-visible:ring-0"
               />
             ) : (
               <div

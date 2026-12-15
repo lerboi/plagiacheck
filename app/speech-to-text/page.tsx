@@ -391,7 +391,7 @@ export default function SpeechToTextPage() {
                 }}
                 placeholder="Your transcript appears here. You can also paste or type text to tidy it up."
                 aria-label="Transcript"
-                className="min-h-[200px] resize-y border-0 bg-transparent text-sm leading-relaxed shadow-none focus-visible:ring-0"
+                className="min-h-[200px] resize-y border-0 bg-transparent leading-relaxed shadow-none focus-visible:ring-0"
               />
             )}
           </div>
@@ -453,7 +453,7 @@ export default function SpeechToTextPage() {
                 value={tidy.text}
                 onChange={(e) => setTidy((t) => (t ? { ...t, text: e.target.value } : t))}
                 aria-label="Tidied transcript"
-                className="min-h-[160px] bg-transparent text-sm leading-relaxed focus-visible:outline-none"
+                className="min-h-[160px] bg-transparent text-base leading-relaxed focus-visible:outline-none sm:text-sm"
               />
             </div>
           </div>

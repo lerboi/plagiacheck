@@ -64,7 +64,7 @@ const Row = memo(function Row({ index, segment, showTimestamps, hours, active, d
           onChange={(e) => onChange(index, e.target.value)}
           aria-label={stamp ? `Transcript at ${stamp}` : `Transcript paragraph ${index + 1}`}
           spellCheck
-          className="block w-full resize-none overflow-hidden rounded-md border-0 bg-transparent p-1 text-sm leading-relaxed shadow-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="block w-full resize-none overflow-hidden rounded-md border-0 bg-transparent p-1 text-base leading-relaxed sm:text-sm shadow-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         />
       </div>
     </div>
