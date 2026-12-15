@@ -49,9 +49,10 @@ export function ToolPageHeader({
         }
 
   const facts: string[] = []
-  if (tool?.isFree) facts.push("Free, no tokens needed")
+  if (tool?.isFree) facts.push(tool.localOnly ? "Free, no sign-in" : "Free, no tokens needed")
   else if (tool?.usesImageTokens) facts.push("Uses image tokens", "Refunded if a run fails")
   else if (tool) facts.push("Uses text tokens", "Refunded if a run fails")
+  if (tool?.localOnly) facts.push("Runs in your browser")
 
   return (
     <header className="relative -mt-14 overflow-hidden border-b border-border/70 pt-14">
@@ -103,10 +104,14 @@ export function ToolPageHeader({
         {facts.length > 0 && (
           <motion.p {...rise(0.15)} className="mt-4 text-[13px] text-muted-foreground">
             {facts.join(" · ")}
-            <span aria-hidden="true"> · </span>
-            <Link href="/" className="text-foreground/80 underline decoration-border underline-offset-4 hover:decoration-foreground">
-              Also runs in PlagiaAI
-            </Link>
+            {tool?.runsInChat ? (
+              <>
+                <span aria-hidden="true"> · </span>
+                <Link href="/" className="text-foreground/80 underline decoration-border underline-offset-4 hover:decoration-foreground">
+                  Also runs in PlagiaAI
+                </Link>
+              </>
+            ) : null}
           </motion.p>
         )}
       </div>

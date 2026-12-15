@@ -45,8 +45,51 @@ export interface GenerateOptions {
    * otherwise wrap JSON in.
    */
   json?: boolean
-  /** Inline image for vision calls (OCR). */
+  /** Inline image for vision calls (OCR). Kept for older callers; prefer `media`. */
   image?: { base64: string; mimeType: string }
+  /** Inline media parts: images, audio (transcription) or PDFs. */
+  media?: MediaPart[]
+  /**
+   * JSON Schema the reply must follow (implies `json`). Supported keywords:
+   * type, properties, required, items, enum, minItems, maxItems, minimum,
+   * maximum, description. Still validate the parsed result: providers treat
+   * the schema as strong guidance, not a guarantee.
+   */
+  jsonSchema?: Record<string, unknown>
+  /** How much the model may reason before answering. Default "minimal". */
+  thinking?: "minimal" | "low" | "medium"
+}
+
+export interface MediaPart {
+  /** Raw base64 or a data: URL. */
+  base64: string
+  mimeType: string
+}
+
+export interface SearchOptions {
+  system?: string
+  prompt: string
+  temperature?: number
+  maxOutputTokens?: number
+}
+
+export interface SearchSource {
+  uri: string
+  title: string
+}
+
+/** A span of the answer and the sources the provider attributed it to. */
+export interface SearchSupport {
+  text: string
+  sourceIndices: number[]
+}
+
+export interface SearchResult {
+  text: string
+  /** Real pages the provider's web search returned (deduplicated). */
+  sources: SearchSource[]
+  supports: SearchSupport[]
+  queries: string[]
 }
 
 export interface GenerateWithToolsOptions {
@@ -73,4 +116,10 @@ export interface AiProvider {
   generate(options: GenerateOptions): Promise<string>
   /** One round of a tool-calling conversation. */
   generateWithTools(options: GenerateWithToolsOptions): Promise<ToolsResult>
+  /**
+   * Generation grounded in a live web search. Returns the answer plus the
+   * pages the search actually returned, so routes can cite real URLs
+   * instead of letting the model invent them. Throws when unsupported.
+   */
+  search(options: SearchOptions): Promise<SearchResult>
 }

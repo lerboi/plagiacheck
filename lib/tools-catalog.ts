@@ -17,6 +17,21 @@ import {
   Pen,
   ImageIcon,
   AudioLines,
+  GraduationCap,
+  Layers,
+  ListChecks,
+  Quote,
+  ListTree,
+  Lightbulb,
+  Calculator,
+  ArrowRightLeft,
+  FileImage,
+  ImageDown,
+  FilePlus2,
+  FileType,
+  FileDown,
+  Combine,
+  Scissors,
   type LucideIcon,
 } from "lucide-react"
 
@@ -27,7 +42,7 @@ import {
  * entry below.
  */
 
-export type ToolCategoryKey = "writing" | "visual" | "voice"
+export type ToolCategoryKey = "writing" | "study" | "convert" | "visual" | "voice"
 
 export interface CatalogTool {
   slug: string
@@ -48,6 +63,14 @@ export interface CatalogTool {
   hue: number
   isFree?: boolean
   usesImageTokens?: boolean
+  /** PlagiaAI can run this tool from chat. */
+  runsInChat?: boolean
+  /** Runs entirely in the browser: files and text never leave the device. */
+  localOnly?: boolean
+  /** Recently added; menus show a small "New" marker. */
+  isNew?: boolean
+  /** Extra search terms for the directory ("png to webp", "heic"). */
+  keywords?: string[]
 }
 
 export interface CatalogCategory {
@@ -82,6 +105,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         bgColor: "bg-blue-500/10",
         ringColor: "group-hover:border-blue-500/40",
         hue: 217,
+        runsInChat: true,
       },
       {
         slug: "ai-detector",
@@ -94,6 +118,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         bgColor: "bg-purple-500/10",
         ringColor: "group-hover:border-purple-500/40",
         hue: 271,
+        runsInChat: true,
       },
       {
         slug: "ai-humanizer",
@@ -106,6 +131,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         bgColor: "bg-pink-500/10",
         ringColor: "group-hover:border-pink-500/40",
         hue: 330,
+        runsInChat: true,
       },
       {
         slug: "paraphraser",
@@ -118,6 +144,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         bgColor: "bg-cyan-500/10",
         ringColor: "group-hover:border-cyan-500/40",
         hue: 189,
+        runsInChat: true,
       },
       {
         slug: "summarizer",
@@ -130,6 +157,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         bgColor: "bg-green-500/10",
         ringColor: "group-hover:border-green-500/40",
         hue: 142,
+        runsInChat: true,
       },
       {
         slug: "grammar-checker",
@@ -142,6 +170,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         bgColor: "bg-emerald-500/10",
         ringColor: "group-hover:border-emerald-500/40",
         hue: 160,
+        runsInChat: true,
       },
       {
         slug: "word-counter",
@@ -155,6 +184,228 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         ringColor: "group-hover:border-orange-500/40",
         hue: 25,
         isFree: true,
+        localOnly: true,
+      },
+    ],
+  },
+  {
+    key: "study",
+    label: "Study Tools",
+    shortLabel: "Study",
+    blurb: "Revise faster, plan essays, cite sources.",
+    icon: GraduationCap,
+    color: "text-lime-600",
+    bgColor: "bg-lime-500/10",
+    tools: [
+      {
+        slug: "flashcards",
+        name: "Flashcard Generator",
+        href: "/flashcards",
+        icon: Layers,
+        short: "Notes to flashcards",
+        desc: "Turn notes, slides or a chapter into flashcards, then study them or export to Anki and Quizlet.",
+        color: "text-lime-600",
+        bgColor: "bg-lime-500/10",
+        ringColor: "group-hover:border-lime-500/40",
+        hue: 84,
+        isNew: true,
+        keywords: ["anki", "quizlet", "revision", "memorize", "cards"],
+      },
+      {
+        slug: "quiz-generator",
+        name: "Quiz Generator",
+        href: "/quiz-generator",
+        icon: ListChecks,
+        short: "Practice questions",
+        desc: "Generate a practice quiz from any text, answer it, and see explanations for what you missed.",
+        color: "text-yellow-600",
+        bgColor: "bg-yellow-500/10",
+        ringColor: "group-hover:border-yellow-500/40",
+        hue: 45,
+        isNew: true,
+        keywords: ["test", "exam", "multiple choice", "practice", "mcq"],
+      },
+      {
+        slug: "essay-outliner",
+        name: "Essay Outliner",
+        href: "/essay-outliner",
+        icon: ListTree,
+        short: "Plan an essay",
+        desc: "Get a thesis, section-by-section outline and evidence to look for, from a prompt or topic.",
+        color: "text-fuchsia-500",
+        bgColor: "bg-fuchsia-500/10",
+        ringColor: "group-hover:border-fuchsia-500/40",
+        hue: 292,
+        isNew: true,
+        keywords: ["essay plan", "thesis", "structure", "outline"],
+      },
+      {
+        slug: "concept-explainer",
+        name: "Concept Explainer",
+        href: "/concept-explainer",
+        icon: Lightbulb,
+        short: "Explain any topic",
+        desc: "Explain a concept at the level you need, with an analogy, worked example and a quick self-check.",
+        color: "text-amber-500",
+        bgColor: "bg-amber-500/10",
+        ringColor: "group-hover:border-amber-500/40",
+        hue: 43,
+        isNew: true,
+        keywords: ["eli5", "tutor", "homework help", "explain"],
+      },
+      {
+        slug: "citation-generator",
+        name: "Citation Generator",
+        href: "/citation-generator",
+        icon: Quote,
+        short: "APA, MLA, Chicago",
+        desc: "Cite websites, books, articles and DOIs in APA, MLA, Chicago, Harvard or IEEE. Free.",
+        color: "text-stone-500",
+        bgColor: "bg-stone-500/10",
+        ringColor: "group-hover:border-stone-500/40",
+        hue: 30,
+        isFree: true,
+        isNew: true,
+        keywords: ["bibliography", "reference", "works cited", "doi", "isbn", "apa", "mla", "harvard"],
+      },
+      {
+        slug: "gpa-calculator",
+        name: "GPA & Grade Calculator",
+        href: "/gpa-calculator",
+        icon: Calculator,
+        short: "GPA and final grade",
+        desc: "Work out your GPA, weighted course grade, and the score you need on the final. Free.",
+        color: "text-emerald-600",
+        bgColor: "bg-emerald-500/10",
+        ringColor: "group-hover:border-emerald-500/40",
+        hue: 155,
+        isFree: true,
+        localOnly: true,
+        isNew: true,
+        keywords: ["grade", "final exam", "weighted average", "cgpa"],
+      },
+    ],
+  },
+  {
+    key: "convert",
+    label: "Convert & PDF",
+    shortLabel: "Convert & PDF",
+    blurb: "Change formats and fix PDFs, right in your browser.",
+    icon: ArrowRightLeft,
+    color: "text-red-500",
+    bgColor: "bg-red-500/10",
+    tools: [
+      {
+        slug: "image-converter",
+        name: "Image Converter",
+        href: "/image-converter",
+        icon: FileImage,
+        short: "PNG, JPG, WebP, HEIC",
+        desc: "Convert images between PNG, JPG, WebP, AVIF, HEIC and more, in batches, with resize and quality control.",
+        color: "text-red-500",
+        bgColor: "bg-red-500/10",
+        ringColor: "group-hover:border-red-500/40",
+        hue: 0,
+        isFree: true,
+        localOnly: true,
+        isNew: true,
+        keywords: ["png to webp", "heic to jpg", "jpg to png", "webp to png", "avif", "compress", "resize", "ico", "favicon"],
+      },
+      {
+        slug: "pdf-to-word",
+        name: "PDF to Word",
+        href: "/pdf-to-word",
+        icon: FileType,
+        short: "Editable .docx",
+        desc: "Turn a PDF into an editable Word document, keeping headings, paragraphs, lists and images.",
+        color: "text-blue-600",
+        bgColor: "bg-blue-600/10",
+        ringColor: "group-hover:border-blue-600/40",
+        hue: 221,
+        isFree: true,
+        localOnly: true,
+        isNew: true,
+        keywords: ["pdf to docx", "pdf to doc", "edit pdf", "convert pdf"],
+      },
+      {
+        slug: "word-to-pdf",
+        name: "Word to PDF",
+        href: "/word-to-pdf",
+        icon: FileDown,
+        short: ".docx to PDF",
+        desc: "Convert a Word document to a clean PDF with headings, lists, tables and images intact.",
+        color: "text-sky-600",
+        bgColor: "bg-sky-600/10",
+        ringColor: "group-hover:border-sky-600/40",
+        hue: 204,
+        isFree: true,
+        localOnly: true,
+        isNew: true,
+        keywords: ["docx to pdf", "doc to pdf", "save as pdf"],
+      },
+      {
+        slug: "pdf-to-image",
+        name: "PDF to Image",
+        href: "/pdf-to-image",
+        icon: ImageDown,
+        short: "Pages to PNG, JPG, WebP",
+        desc: "Save PDF pages as high-resolution PNG, JPG or WebP images, one page or all of them.",
+        color: "text-orange-500",
+        bgColor: "bg-orange-500/10",
+        ringColor: "group-hover:border-orange-500/40",
+        hue: 24,
+        isFree: true,
+        localOnly: true,
+        isNew: true,
+        keywords: ["pdf to png", "pdf to jpg", "pdf to webp", "pdf to jpeg"],
+      },
+      {
+        slug: "image-to-pdf",
+        name: "Image to PDF",
+        href: "/image-to-pdf",
+        icon: FilePlus2,
+        short: "Photos into one PDF",
+        desc: "Combine photos, scans and screenshots into a single PDF, in the order and page size you want.",
+        color: "text-amber-600",
+        bgColor: "bg-amber-600/10",
+        ringColor: "group-hover:border-amber-600/40",
+        hue: 32,
+        isFree: true,
+        localOnly: true,
+        isNew: true,
+        keywords: ["jpg to pdf", "png to pdf", "heic to pdf", "scan to pdf", "photos to pdf"],
+      },
+      {
+        slug: "merge-pdf",
+        name: "Merge PDF",
+        href: "/merge-pdf",
+        icon: Combine,
+        short: "Combine PDFs",
+        desc: "Join several PDFs into one file and drag them into the right order first.",
+        color: "text-rose-600",
+        bgColor: "bg-rose-600/10",
+        ringColor: "group-hover:border-rose-600/40",
+        hue: 347,
+        isFree: true,
+        localOnly: true,
+        isNew: true,
+        keywords: ["combine pdf", "join pdf"],
+      },
+      {
+        slug: "split-pdf",
+        name: "Split PDF",
+        href: "/split-pdf",
+        icon: Scissors,
+        short: "Extract or split pages",
+        desc: "Pick pages to keep, rotate or remove, then save them as one PDF or split into separate files.",
+        color: "text-pink-600",
+        bgColor: "bg-pink-600/10",
+        ringColor: "group-hover:border-pink-600/40",
+        hue: 333,
+        isFree: true,
+        localOnly: true,
+        isNew: true,
+        keywords: ["extract pages", "remove pages", "delete pages", "rotate pdf", "organize pdf"],
       },
     ],
   },
@@ -179,6 +430,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         ringColor: "group-hover:border-rose-500/40",
         hue: 350,
         usesImageTokens: true,
+        runsInChat: true,
       },
       {
         slug: "infographic-generator",
@@ -192,6 +444,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         ringColor: "group-hover:border-amber-500/40",
         hue: 38,
         usesImageTokens: true,
+        runsInChat: true,
       },
       {
         slug: "thumbnail-generator",
@@ -205,6 +458,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         ringColor: "group-hover:border-violet-500/40",
         hue: 258,
         usesImageTokens: true,
+        runsInChat: true,
       },
       {
         slug: "chart-generator",
@@ -218,6 +472,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         ringColor: "group-hover:border-teal-500/40",
         hue: 173,
         usesImageTokens: true,
+        runsInChat: true,
       },
     ],
   },
@@ -254,6 +509,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         ringColor: "group-hover:border-sky-500/40",
         hue: 199,
         isFree: true,
+        localOnly: true,
       },
       {
         slug: "voice-to-essay",
@@ -266,6 +522,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         bgColor: "bg-sky-600/10",
         ringColor: "group-hover:border-sky-600/40",
         hue: 200,
+        runsInChat: true,
       },
       {
         slug: "audio-summarizer",
@@ -278,6 +535,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         bgColor: "bg-orange-600/10",
         ringColor: "group-hover:border-orange-600/40",
         hue: 21,
+        runsInChat: true,
       },
     ],
   },
@@ -290,6 +548,8 @@ export const TOOL_COUNT = ALL_TOOLS.length
 export function findTool(slug: string): CatalogTool | undefined {
   return ALL_TOOLS.find((t) => t.slug === slug)
 }
+
+export const FREE_TOOLS: CatalogTool[] = ALL_TOOLS.filter((t) => t.isFree)
 
 export function categoryOf(slug: string): CatalogCategory | undefined {
   return TOOL_CATEGORIES.find((c) => c.tools.some((t) => t.slug === slug))

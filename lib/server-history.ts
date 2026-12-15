@@ -1,7 +1,11 @@
 import { createClient } from "@supabase/supabase-js"
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+// tool_history has RLS with no insert policy, so inserts with the anon key
+// are rejected. A server-only service-role key (never NEXT_PUBLIC_) lets the
+// server write rows on the user's behalf; without it we fall back to the
+// anon key and history writes stay best-effort.
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 
 export type ToolHistoryTool =
   | "plagiarism"
@@ -17,6 +21,10 @@ export type ToolHistoryTool =
   | "chart"
   | "infographic"
   | "thumbnail"
+  | "flashcards"
+  | "quiz"
+  | "essay-outline"
+  | "explain"
 
 interface RecordToolUseInput {
   userId: string
@@ -44,7 +52,9 @@ function preview(s: string | undefined): string | null {
  */
 export async function recordToolUse(input: RecordToolUseInput): Promise<void> {
   try {
-    const supabase = createClient(supabaseUrl, supabaseKey)
+    const supabase = createClient(supabaseUrl, supabaseKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
     const { error } = await supabase.from("tool_history").insert({
       user_id: input.userId,
       tool: input.tool,

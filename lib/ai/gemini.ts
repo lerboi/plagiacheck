@@ -13,6 +13,9 @@ import type {
   AiTurn,
   GenerateOptions,
   GenerateWithToolsOptions,
+  SearchOptions,
+  SearchResult,
+  SearchSource,
   ToolsResult,
 } from "./types"
 
@@ -170,6 +173,12 @@ const VISION_MODEL = process.env.GEMINI_VISION_MODEL || MODEL
  */
 const CONFIG_BASE = { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
 
+const THINKING_LEVELS = {
+  minimal: ThinkingLevel.MINIMAL,
+  low: ThinkingLevel.LOW,
+  medium: ThinkingLevel.MEDIUM,
+} as const
+
 /** Accept either raw base64 or a full data: URL; the SDK needs it raw. */
 function stripDataUrlPrefix(base64: string): string {
   const comma = base64.indexOf(",")
@@ -188,21 +197,19 @@ export const geminiProvider: AiProvider = {
     if (!client) throw new Error("GEMINI_API_KEY is not set")
 
     const parts: Part[] = [{ text: options.prompt }]
-    if (options.image) {
-      parts.push({
-        inlineData: {
-          mimeType: options.image.mimeType,
-          data: stripDataUrlPrefix(options.image.base64),
-        },
-      })
+    const media = [...(options.image ? [options.image] : []), ...(options.media ?? [])]
+    for (const m of media) {
+      parts.push({ inlineData: { mimeType: m.mimeType, data: stripDataUrlPrefix(m.base64) } })
     }
+    const wantsJson = options.json || !!options.jsonSchema
 
     try {
       const response = await client.models.generateContent({
-        model: options.image ? VISION_MODEL : MODEL,
+        model: media.length ? VISION_MODEL : MODEL,
         contents: [{ role: "user", parts }],
         config: {
           ...CONFIG_BASE,
+          ...(options.thinking ? { thinkingConfig: { thinkingLevel: THINKING_LEVELS[options.thinking] } } : {}),
           ...(options.system ? { systemInstruction: options.system } : {}),
           ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
           ...(options.maxOutputTokens !== undefined
@@ -210,7 +217,8 @@ export const geminiProvider: AiProvider = {
             : {}),
           // Native JSON mode. Cheaper and far more reliable than asking for
           // JSON in the prompt and then stripping ``` fences off the reply.
-          ...(options.json ? { responseMimeType: "application/json" } : {}),
+          ...(wantsJson ? { responseMimeType: "application/json" } : {}),
+          ...(options.jsonSchema ? { responseJsonSchema: options.jsonSchema } : {}),
         },
       })
       const text = readText(response)
@@ -246,6 +254,57 @@ export const geminiProvider: AiProvider = {
         },
       })
       return { text: readText(response), toolCalls: readToolCalls(response) }
+    } catch (error) {
+      throw new Error(describeError(error))
+    }
+  },
+
+  async search(options: SearchOptions): Promise<SearchResult> {
+    if (!client) throw new Error("GEMINI_API_KEY is not set")
+    try {
+      const response = await client.models.generateContent({
+        model: process.env.GEMINI_SEARCH_MODEL || MODEL,
+        contents: [{ role: "user", parts: [{ text: options.prompt }] }],
+        config: {
+          ...CONFIG_BASE,
+          ...(options.system ? { systemInstruction: options.system } : {}),
+          ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
+          ...(options.maxOutputTokens !== undefined ? { maxOutputTokens: options.maxOutputTokens } : {}),
+          // Google Search grounding: the model runs real searches and the
+          // response carries the pages it used. JSON mode can't be combined
+          // with it, so callers parse plain text.
+          tools: [{ googleSearch: {} }],
+        },
+      })
+      const meta = response.candidates?.[0]?.groundingMetadata
+      const chunks = meta?.groundingChunks ?? []
+      const sources: SearchSource[] = []
+      const indexMap = new Map<number, number>()
+      chunks.forEach((chunk, i) => {
+        const uri = chunk.web?.uri
+        if (!uri) return
+        const existing = sources.findIndex((s) => s.uri === uri)
+        if (existing >= 0) {
+          indexMap.set(i, existing)
+          return
+        }
+        indexMap.set(i, sources.length)
+        sources.push({ uri, title: chunk.web?.title || new URL(uri).hostname })
+      })
+      const supports = (meta?.groundingSupports ?? [])
+        .map((s) => ({
+          text: s.segment?.text ?? "",
+          sourceIndices: (s.groundingChunkIndices ?? [])
+            .map((i) => indexMap.get(i))
+            .filter((i): i is number => i !== undefined),
+        }))
+        .filter((s) => s.text && s.sourceIndices.length)
+      return {
+        text: readText(response),
+        sources,
+        supports,
+        queries: meta?.webSearchQueries ?? [],
+      }
     } catch (error) {
       throw new Error(describeError(error))
     }
