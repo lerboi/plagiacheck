@@ -55,6 +55,10 @@ export const PLAGIA_AI_TOOL_NAMES = [
   "image_to_text",
   "voice_to_essay",
   "audio_summarize",
+  "make_flashcards",
+  "make_quiz",
+  "outline_essay",
+  "explain_concept",
 ] as const
 
 export type PlagiaAiToolName = (typeof PLAGIA_AI_TOOL_NAMES)[number]

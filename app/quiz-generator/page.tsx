@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ChevronDown, Copy, Download, FileText, ListChecks, Plus } from "lucide-react"
 
 import { FAQ } from "@/components/FAQ"
@@ -34,6 +34,7 @@ import {
   type QuizQuestionType,
 } from "@/lib/study/config"
 import { fileSlug } from "@/lib/study/decks"
+import { takeFromChat } from "@/lib/study/open-from-chat"
 import { quizToMarkdown, quizToText } from "@/lib/study/quiz"
 import { intIn, oneOf, usePersistentState } from "@/lib/study/use-persistent-state"
 import { useStudyRunner } from "@/lib/study/use-study-runner"
@@ -95,6 +96,15 @@ export default function QuizGeneratorPage() {
   const [quiz, setQuiz] = useState<Quiz | null>(null)
   const [quizKey, setQuizKey] = useState(0)
   const resultRef = useRef<HTMLDivElement>(null)
+
+  // A quiz PlagiaAI made, opened with "Take the quiz".
+  useEffect(() => {
+    const fromChat = takeFromChat("quiz")
+    if (fromChat) {
+      setQuiz(fromChat.quiz)
+      setQuizKey((k) => k + 1)
+    }
+  }, [])
 
   useHandoff((t) => {
     setText(t)

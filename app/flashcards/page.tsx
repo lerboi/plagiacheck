@@ -116,7 +116,22 @@ export default function FlashcardsPage() {
     setSource("notes")
   })
 
-  useEffect(() => setRecent(listSavedDecks()), [])
+  useEffect(() => {
+    const saved = listSavedDecks()
+    setRecent(saved)
+    // PlagiaAI saves its deck, then links here with ?deck=<id>.
+    const params = new URLSearchParams(window.location.search)
+    const wanted = params.get("deck")
+    if (!wanted) return
+    params.delete("deck")
+    const qs = params.toString()
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`)
+    const found = saved.find((d) => d.id === wanted)
+    if (found) {
+      setDeck(found)
+      setView("study")
+    }
+  }, [])
 
   // Save the open deck (and every edit) to this browser.
   useEffect(() => {

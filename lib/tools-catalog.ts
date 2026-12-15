@@ -209,6 +209,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         ringColor: "group-hover:border-lime-500/40",
         hue: 84,
         isNew: true,
+        runsInChat: true,
         keywords: ["anki", "quizlet", "revision", "memorize", "cards"],
       },
       {
@@ -223,6 +224,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         ringColor: "group-hover:border-yellow-500/40",
         hue: 45,
         isNew: true,
+        runsInChat: true,
         keywords: ["test", "exam", "multiple choice", "practice", "mcq"],
       },
       {
@@ -237,6 +239,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         ringColor: "group-hover:border-fuchsia-500/40",
         hue: 292,
         isNew: true,
+        runsInChat: true,
         keywords: ["essay plan", "thesis", "structure", "outline"],
       },
       {
@@ -251,6 +254,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         ringColor: "group-hover:border-amber-500/40",
         hue: 43,
         isNew: true,
+        runsInChat: true,
         keywords: ["eli5", "tutor", "homework help", "explain"],
       },
       {

@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Check, ChevronDown, Info, ListTree, Pencil, Plus } from "lucide-react"
 
 import { FAQ } from "@/components/FAQ"
@@ -25,6 +25,7 @@ import {
   type EssayType,
 } from "@/lib/study/config"
 import { fileSlug } from "@/lib/study/decks"
+import { takeFromChat } from "@/lib/study/open-from-chat"
 import { ESSAY_LEVEL_LABELS, ESSAY_TYPE_LABELS, outlineToMarkdown } from "@/lib/study/outline"
 import { intIn, oneOf, usePersistentState } from "@/lib/study/use-persistent-state"
 import { useStudyRunner } from "@/lib/study/use-study-runner"
@@ -95,6 +96,19 @@ export default function EssayOutlinerPage() {
   const [wordCount, setWordCount] = usePersistentState<number>("study:outline:words", ESSAY_WORDS.default, { validate: intIn(0, 100_000) })
   const [result, setResult] = usePersistentState<OutlineResult | null>("study:outline:result", null, { validate: isOutlineResult })
   const [editing, setEditing] = useState(false)
+
+  // An outline PlagiaAI made, opened with "Edit in Essay Outliner". Runs after
+  // the stored result loads, so it replaces it.
+  useEffect(() => {
+    const fromChat = takeFromChat("outline")
+    if (!fromChat) return
+    setEssayType(fromChat.essayType)
+    setLevel(fromChat.level)
+    setWordCount(fromChat.wordCount)
+    setResult({ outline: fromChat.outline, essayType: fromChat.essayType, level: fromChat.level, wordCount: fromChat.wordCount })
+    // Mount only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const resultRef = useRef<HTMLDivElement>(null)
 
   useHandoff((t) => {

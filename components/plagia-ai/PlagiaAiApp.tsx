@@ -60,6 +60,7 @@ import { ConversationSidebar } from "@/components/plagia-ai/ConversationSidebar"
 import { EmptyState } from "@/components/plagia-ai/EmptyState"
 import { HeroBackdrop } from "@/components/marketing/primitives"
 import { InlineSvgPreview } from "@/components/plagia-ai/InlineSvgPreview"
+import { isStudyTool, StudyOpenLink, studyResultMarkdown } from "@/components/plagia-ai/StudyResult"
 import { SuggestionChipBar } from "@/components/plagia-ai/SuggestionChipBar"
 import {
   EMPTY_PREFERENCES,
@@ -76,7 +77,7 @@ import {
 } from "@/components/plagia-ai/PreferencesPopover"
 
 const GREETING =
-  "Hi — I'm PlagiaAI. Tell me what you'd like to do and I'll use the right tool: paraphrase, summarize, humanize, check grammar, detect AI, find plagiarism, generate charts, infographics, or thumbnails."
+  "Hi — I'm PlagiaAI. Tell me what you'd like to do and I'll use the right tool: paraphrase, summarize, humanize, check grammar, detect AI, find plagiarism, make flashcards and quizzes, outline essays, explain concepts, or generate charts, infographics and thumbnails."
 
 type ChatItem =
   | { kind: "user"; id: string; content: string }
@@ -531,8 +532,8 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
     }
   }
 
-  const toggleToolExpand = (id: string) => {
-    setExpandedTools((prev) => ({ ...prev, [id]: !prev[id] }))
+  const toggleToolExpand = (id: string, expandedByDefault = false) => {
+    setExpandedTools((prev) => ({ ...prev, [id]: !(prev[id] ?? expandedByDefault) }))
   }
 
   const appendItem = (item: ChatItem) => {
@@ -1750,7 +1751,9 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
                       </motion.div>
                     )
                   }
-                  const isExpanded = !!expandedTools[it.id]
+                  // Study results (a deck, a quiz, an outline) are the answer itself, so they start open.
+                  const studyTool = isStudyTool(it.name)
+                  const isExpanded = expandedTools[it.id] ?? studyTool
                   const resultText = renderToolResult(it)
                   const toolLabel = toolDisplayName(it.name)
                   const a11yStatus =
@@ -1870,7 +1873,7 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
                       {(it.status === "done" || it.status === "failed") && (
                         <div className="flex items-start gap-2 text-xs">
                           <button
-                            onClick={() => toggleToolExpand(it.id)}
+                            onClick={() => toggleToolExpand(it.id, studyTool)}
                             className="text-muted-foreground hover:text-foreground shrink-0 mt-0.5"
                             aria-label={isExpanded ? "Collapse tool result" : "Expand tool result"}
                             aria-expanded={isExpanded}
@@ -1904,11 +1907,20 @@ export function PlagiaAiApp({ marketingFooter }: PlagiaAiAppProps = {}) {
                                   {it.tokensUsed === 1 ? "" : "s"}
                                 </div>
                               )}
-                            {isExpanded && resultText && (
+                            {it.status === "done" && studyTool && (
+                              <div className="mt-2 flex flex-wrap gap-2">
+                                <StudyOpenLink name={it.name} payload={it.result} />
+                              </div>
+                            )}
+                            {isExpanded && resultText && studyTool && it.status === "done" ? (
+                              <div className="mt-2 rounded-md border border-border bg-background/50 p-3 text-foreground max-h-[420px] overflow-y-auto">
+                                <AssistantMarkdown content={resultText} />
+                              </div>
+                            ) : isExpanded && resultText ? (
                               <pre className="mt-2 text-xs whitespace-pre-wrap break-words text-foreground bg-background/50 rounded-md p-3 border border-border max-h-[320px] overflow-y-auto">
                                 {resultText}
                               </pre>
-                            )}
+                            ) : null}
                           </div>
                         </div>
                       )}
@@ -2155,5 +2167,10 @@ function renderToolResult(
       }
       return parts.length ? parts.join("\n") : null
     }
+    case "make_flashcards":
+    case "make_quiz":
+    case "outline_essay":
+    case "explain_concept":
+      return studyResultMarkdown(it.name, it.result) || it.resultPreview || null
   }
 }

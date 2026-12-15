@@ -93,7 +93,7 @@ export function EmptyState({ children, footer, variant = "app" }: EmptyStateProp
               tool and runs it.
             </>
           ) : (
-            <>Describe a task or paste your text — PlagiaAI picks the right writing tool, runs it, and shows the result.</>
+            <>Describe a task or paste your text — PlagiaAI picks the right tool, runs it, and shows the result.</>
           )}
         </motion.p>
 

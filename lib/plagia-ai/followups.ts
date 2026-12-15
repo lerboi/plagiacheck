@@ -73,6 +73,23 @@ const FALLBACKS: Record<PlagiaAiToolName, string[]> = {
     "Paraphrase the summary",
     "Make it shorter",
   ],
+  make_flashcards: [
+    "Quiz me on the same material",
+    "Explain the hardest card simply",
+  ],
+  make_quiz: [
+    "Make flashcards from the same notes",
+    "Explain the concepts I should review",
+  ],
+  outline_essay: [
+    "Explain the thesis in simpler terms",
+    "Make flashcards of the key points",
+  ],
+  explain_concept: [
+    "Quiz me on this concept",
+    "Make flashcards from the explanation",
+    "Explain it more simply",
+  ],
 }
 
 /**

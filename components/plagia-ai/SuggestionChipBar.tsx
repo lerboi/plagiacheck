@@ -7,7 +7,7 @@ import {
   Pencil,
   Bot,
   FileText,
-  BarChart3,
+  Layers,
   ArrowRight,
   type LucideIcon,
 } from "lucide-react"
@@ -25,7 +25,7 @@ const CHIPS: ChipDef[] = [
   { label: "Paraphrase", icon: Pencil, color: "text-cyan-500", prefill: "Paraphrase this in a formal tone:\n\n" },
   { label: "Detect AI", icon: Bot, color: "text-purple-500", prefill: "Is this text AI-generated?\n\n" },
   { label: "Summarize", icon: FileText, color: "text-green-500", prefill: "Summarize this in 3 bullet points:\n\n" },
-  { label: "Make a chart", icon: BarChart3, color: "text-teal-500", prefill: "Make a bar chart showing " },
+  { label: "Make flashcards", icon: Layers, color: "text-lime-500", prefill: "Make flashcards from these notes:\n\n" },
 ]
 
 interface SuggestionChipBarProps {

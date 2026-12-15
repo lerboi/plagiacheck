@@ -247,6 +247,139 @@ export const AI_TOOLS: PlagiaAiToolDef[] = [
       required: ["title", "style"],
     },
   },
+  {
+    name: "make_flashcards",
+    description:
+      "Make a deck of study flashcards from the user's notes, or from a topic when there are no notes. Examples: \"make flashcards from these notes\", \"flashcards on the Krebs cycle\", \"turn this chapter into revision cards\", \"cloze cards for these definitions\". The user can open the deck in the Flashcards tool to study it. Costs text tokens (a small minimum for a topic).",
+    parameters: {
+      type: "object",
+      properties: {
+        notes: {
+          type: "string",
+          description: "The user's notes or source text, copied exactly. Leave empty when the user only named a topic.",
+        },
+        topic: {
+          type: "string",
+          description: "The topic, when there are no notes (e.g. 'Causes of World War I, high school history'). Can also narrow the focus of the notes.",
+        },
+        count: {
+          type: "integer",
+          minimum: 5,
+          maximum: 40,
+          description: "Number of cards. Default 15 unless the user asks for a number.",
+        },
+        style: {
+          type: "string",
+          enum: ["qa", "term", "cloze"],
+          description: "'qa' = question and answer (default). 'term' = term on the front, definition on the back. 'cloze' = fill in the blank.",
+        },
+        difficulty: {
+          type: "string",
+          enum: ["easy", "medium", "hard"],
+          description: "Default 'medium'.",
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "make_quiz",
+    description:
+      "Make a practice quiz with an answer key and explanations from the user's notes, or from a topic. Examples: \"quiz me on this\", \"make 10 multiple choice questions from my notes\", \"practice test on photosynthesis\", \"true or false questions about the French Revolution\". The user can take it interactively in the Quiz Generator. Costs text tokens (a small minimum for a topic).",
+    parameters: {
+      type: "object",
+      properties: {
+        notes: {
+          type: "string",
+          description: "The user's notes or source text, copied exactly. Leave empty when the user only named a topic.",
+        },
+        topic: {
+          type: "string",
+          description: "The topic, when there are no notes.",
+        },
+        count: {
+          type: "integer",
+          minimum: 3,
+          maximum: 25,
+          description: "Number of questions. Default 10 unless the user asks for a number.",
+        },
+        types: {
+          type: "array",
+          items: { type: "string", enum: ["mcq", "truefalse", "short"] },
+          description: "Question types: 'mcq' multiple choice, 'truefalse', 'short' short answer. Default ['mcq', 'truefalse'].",
+        },
+        difficulty: {
+          type: "string",
+          enum: ["easy", "medium", "hard"],
+          description: "Default 'medium'.",
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "outline_essay",
+    description:
+      "Plan an essay: a working title, a thesis, sections with points, evidence to find and a word budget per section, a counterargument and research questions. Examples: \"outline an essay on social media and teen mental health\", \"help me plan my argumentative essay\", \"structure for a 2000 word compare and contrast essay\". It plans; it does not write the essay. Costs text tokens (a small minimum).",
+    parameters: {
+      type: "object",
+      properties: {
+        prompt: {
+          type: "string",
+          description: "The essay question, prompt or topic. Required.",
+        },
+        notes: {
+          type: "string",
+          description: "Optional notes, sources or a rubric the user pasted, copied exactly.",
+        },
+        essay_type: {
+          type: "string",
+          enum: ["argumentative", "expository", "compare", "persuasive", "narrative", "research"],
+          description: "Default 'argumentative'. Use 'compare' for compare and contrast.",
+        },
+        word_count: {
+          type: "integer",
+          minimum: 300,
+          maximum: 10000,
+          description: "Target essay length in words. Default 1500.",
+        },
+        level: {
+          type: "string",
+          enum: ["high-school", "undergraduate", "postgraduate"],
+          description: "Default 'undergraduate'.",
+        },
+      },
+      required: ["prompt"],
+    },
+  },
+  {
+    name: "explain_concept",
+    description:
+      "Explain a concept clearly at the user's level, with an analogy, a worked example, key terms, common misconceptions and check-your-understanding questions. Examples: \"explain eigenvectors simply\", \"what is opportunity cost?\", \"ELI5 how vaccines work\", \"help me understand this paragraph from my textbook\". Costs text tokens (a small minimum).",
+    parameters: {
+      type: "object",
+      properties: {
+        concept: {
+          type: "string",
+          description: "The concept or question to explain. Required.",
+        },
+        level: {
+          type: "string",
+          enum: ["simple", "student", "expert"],
+          description: "'simple' = like I'm 12, no jargon. 'student' = high school or first-year university (default). 'expert' = precise, technical.",
+        },
+        subject: {
+          type: "string",
+          description: "Optional subject or course, e.g. 'A-level Economics'.",
+        },
+        context: {
+          type: "string",
+          description: "Optional text the user pasted (a textbook passage, lecture slide) to explain in context, copied exactly.",
+        },
+      },
+      required: ["concept"],
+    },
+  },
 ]
 
 export function summarizeArgs(name: PlagiaAiToolName, args: Record<string, unknown>): string {
@@ -277,7 +410,24 @@ export function summarizeArgs(name: PlagiaAiToolName, args: Record<string, unkno
       const len = String(args.transcript || "").length
       return `${len} chars of transcript`
     }
+    case "make_flashcards":
+    case "make_quiz": {
+      const notes = String(args.notes || "").trim()
+      const unit = name === "make_flashcards" ? "cards" : "questions"
+      const count = typeof args.count === "number" ? args.count : name === "make_flashcards" ? 15 : 10
+      const from = notes ? `from ${notes.length.toLocaleString("en-US")} chars of notes` : clip(String(args.topic || ""), 50)
+      return `${count} ${unit} · ${from}`
+    }
+    case "outline_essay":
+      return `${String(args.essay_type || "argumentative")} · ${Number(args.word_count) || 1500} words · ${clip(String(args.prompt || ""), 40)}`
+    case "explain_concept":
+      return `${String(args.level || "student")} level · ${clip(String(args.concept || ""), 50)}`
   }
+}
+
+function clip(s: string, max: number): string {
+  const t = s.trim()
+  return t.length > max ? `${t.slice(0, max)}...` : t
 }
 
 export function toolDisplayName(name: PlagiaAiToolName): string {
@@ -306,5 +456,13 @@ export function toolDisplayName(name: PlagiaAiToolName): string {
       return "Voice to Essay"
     case "audio_summarize":
       return "Audio Summarizer"
+    case "make_flashcards":
+      return "Flashcard Generator"
+    case "make_quiz":
+      return "Quiz Generator"
+    case "outline_essay":
+      return "Essay Outliner"
+    case "explain_concept":
+      return "Concept Explainer"
   }
 }
