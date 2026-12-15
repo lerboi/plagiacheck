@@ -135,9 +135,14 @@ export function GridEditor({ grid, shape, onChange, activeColumns, className }: 
         ) : null}
         <span className="text-[11px] text-muted-foreground">
           {rows.length}/{shape.maxRows} rows
-          {shape.dynamic ? ` · ${dynamicCount}/${shape.maxDynamic} ${shape.dynamicLabel.toLowerCase()}s` : ""}
+          {shape.dynamic ? ` · ${dynamicCount}/${shape.maxDynamic} ${plural(shape.dynamicLabel.toLowerCase())}` : ""}
         </span>
       </div>
     </div>
   )
+}
+
+/** "series" stays "series"; everything else gets an "s". */
+function plural(noun: string): string {
+  return noun.endsWith("s") ? noun : `${noun}s`
 }

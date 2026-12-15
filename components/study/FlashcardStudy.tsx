@@ -251,7 +251,7 @@ export function FlashcardStudy({ cards, onEdit }: { cards: DeckCard[]; onEdit: (
         >
           <div
             className={cn(
-              "relative h-full w-full transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] [transform-style:preserve-3d] motion-reduce:transition-none",
+              "relative h-full w-full transition-transform duration-500 [transition-timing-function:cubic-bezier(.2,.8,.2,1)] [transform-style:preserve-3d] motion-reduce:transition-none",
               flipped && "[transform:rotateY(180deg)]",
             )}
           >
