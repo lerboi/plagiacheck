@@ -491,7 +491,7 @@ export const TOOL_CATEGORIES: CatalogCategory[] = [
         href: "/speech-to-text",
         icon: Mic,
         short: "Transcribe audio to text",
-        desc: "Dictate and get clean, punctuated text — AI tidies up the raw transcript.",
+        desc: "Transcribe lectures and recordings up to 90 minutes, or dictate live, with timestamps, speaker labels and subtitles.",
         color: "text-indigo-500",
         bgColor: "bg-indigo-500/10",
         ringColor: "group-hover:border-indigo-500/40",

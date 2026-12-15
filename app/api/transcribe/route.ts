@@ -22,7 +22,8 @@ import { parseWavInfo } from "@/lib/voice/wav"
  * Fields: audio (file, max 4 MB), durationSec, language ("auto" or a code),
  * translateTo (optional code), speakers ("1" to label speakers),
  * chunkIndex / chunkCount (position of this part in a longer recording),
- * context (optional end of the previous part's transcript).
+ * context (optional end of the previous part's transcript), runId (optional id
+ * shared by the parts of one recording, stored with the history rows).
  *
  * Costs transcriptionTokenCost(durationSec) text tokens: max(5, ceil(s / 2)).
  * For WAV the duration is read from the file itself. Refunded on failure
@@ -251,6 +252,8 @@ export async function POST(req: Request) {
   const rawCount = Number(form.get("chunkCount") ?? 1)
   const parts = Number.isInteger(rawCount) && rawCount >= 1 && rawCount <= MAX_PARTS ? rawCount : 1
   const partIndex = Number.isInteger(rawIndex) && rawIndex >= 0 && rawIndex < parts ? rawIndex : 0
+  // Groups the parts of one recording in history.
+  const runId = String(form.get("runId") ?? "").replace(/[^a-z0-9]/gi, "").slice(0, 24)
   const context = String(form.get("context") ?? "")
     .replace(/\s+/g, " ")
     .replace(/"/g, "'")
@@ -340,6 +343,7 @@ export async function POST(req: Request) {
       source: "audio",
       part: partIndex + 1,
       parts,
+      ...(runId ? { runId } : {}),
       durationSec: Math.round(durationSec * 10) / 10,
       language: language?.code ?? AUTO_LANGUAGE,
       ...(target ? { translateTo: target.code } : {}),

@@ -79,6 +79,49 @@ const TOOL_META: Record<
 
 const PAGE_SIZE = 20
 
+/** One card on the page: a single run, or several parts of one long recording. */
+interface HistoryItem {
+  key: string
+  row: ToolHistoryRow
+  ids: string[]
+  tokens: number
+  parts?: { shown: number; total: number }
+}
+
+/**
+ * Long recordings are transcribed in parts, and each part is logged as its
+ * own row with a shared metadata.runId. Fold consecutive parts of the same
+ * run into one card, previewing the earliest part (the start of the
+ * transcript) and summing the tokens.
+ */
+function groupRows(rows: ToolHistoryRow[]): HistoryItem[] {
+  const items: HistoryItem[] = []
+  for (const row of rows) {
+    const runId = typeof row.metadata?.runId === "string" ? row.metadata.runId : null
+    const total = typeof row.metadata?.parts === "number" ? row.metadata.parts : 1
+    const last = items[items.length - 1]
+    const lastRun = last && typeof last.row.metadata?.runId === "string" ? last.row.metadata.runId : null
+    if (runId && total > 1 && last && lastRun === runId && last.row.tool === row.tool) {
+      last.ids.push(row.id)
+      last.tokens += row.tokens_used
+      last.parts = { shown: last.ids.length, total }
+      const part = Number(row.metadata?.part ?? Infinity)
+      const lastPart = Number(last.row.metadata?.part ?? Infinity)
+      // Keep the newest timestamp, but preview the earliest part.
+      if (part < lastPart) last.row = { ...row, created_at: last.row.created_at }
+      continue
+    }
+    items.push({
+      key: row.id,
+      row,
+      ids: [row.id],
+      tokens: row.tokens_used,
+      ...(runId && total > 1 ? { parts: { shown: 1, total } } : {}),
+    })
+  }
+  return items
+}
+
 function relativeTime(iso: string): string {
   const then = new Date(iso).getTime()
   const diff = Date.now() - then
@@ -185,12 +228,12 @@ export default function HistoryPage() {
     fetchHistory()
   }, [fetchHistory])
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (ids: string[]) => {
     if (!user) return
     const { error: delError } = await supabase
       .from("tool_history")
       .delete()
-      .eq("id", id)
+      .in("id", ids)
       .eq("user_id", user.id)
 
     setConfirmDeleteId(null)
@@ -204,7 +247,7 @@ export default function HistoryPage() {
       return
     }
 
-    const newTotal = Math.max(0, (totalCount ?? 1) - 1)
+    const newTotal = Math.max(0, (totalCount ?? ids.length) - ids.length)
     setTotalCount(newTotal)
 
     // If deleting the last row on this page, step back a page; otherwise
@@ -330,7 +373,8 @@ export default function HistoryPage() {
           ) : (
             <>
               <ul className="space-y-3">
-                {rows.map((row, i) => {
+                {groupRows(rows).map((item, i) => {
+                  const { row } = item
                   const meta = TOOL_META[row.tool] || {
                     label: row.tool,
                     href: "/",
@@ -341,7 +385,7 @@ export default function HistoryPage() {
                   const Icon = meta.icon
                   return (
                     <motion.li
-                      key={row.id}
+                      key={item.key}
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: i * 0.02 }}
@@ -360,12 +404,22 @@ export default function HistoryPage() {
                                 {relativeTime(row.created_at)}
                               </span>
                               <span className="text-xs text-muted-foreground">
-                                · {row.tokens_used} token{row.tokens_used === 1 ? "" : "s"}
+                                · {item.tokens} token{item.tokens === 1 ? "" : "s"}
                               </span>
+                              {item.parts ? (
+                                <span className="text-xs text-muted-foreground">
+                                  ·{" "}
+                                  {item.parts.shown === item.parts.total
+                                    ? `${item.parts.total} parts`
+                                    : `${item.parts.shown} of ${item.parts.total} parts on this page`}
+                                </span>
+                              ) : null}
                             </div>
                             <p className="text-sm text-muted-foreground line-clamp-2">
                               <span className="font-medium text-foreground/70">Input: </span>
-                              {row.input_preview}
+                              {item.parts
+                                ? `Audio recording in ${item.parts.total} parts`
+                                : row.input_preview}
                             </p>
                             {row.output_preview && (
                               <p className="text-sm text-muted-foreground line-clamp-2">
@@ -386,12 +440,12 @@ export default function HistoryPage() {
                                 <ArrowRight className="h-3.5 w-3.5 ml-1" />
                               </Link>
                             </Button>
-                            {confirmDeleteId === row.id ? (
+                            {confirmDeleteId === item.key ? (
                               <div className="flex gap-1">
                                 <Button
                                   variant="destructive"
                                   size="sm"
-                                  onClick={() => handleDelete(row.id)}
+                                  onClick={() => handleDelete(item.ids)}
                                   className="h-8 px-2 text-xs"
                                   aria-label="Confirm delete"
                                 >
@@ -411,7 +465,7 @@ export default function HistoryPage() {
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => setConfirmDeleteId(row.id)}
+                                onClick={() => setConfirmDeleteId(item.key)}
                                 className="h-8 text-muted-foreground hover:text-red-500"
                                 aria-label="Delete history entry"
                               >

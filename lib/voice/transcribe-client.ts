@@ -69,7 +69,7 @@ export async function transcribePart(
   audio: PreparedAudio,
   index: number,
   settings: TranscribeSettings,
-  options: { context?: string; signal?: AbortSignal } = {},
+  options: { context?: string; runId?: string; signal?: AbortSignal } = {},
 ): Promise<PartTranscript> {
   const part = audio.parts[index]
   const wav = audio.partWav(index)
@@ -83,6 +83,7 @@ export async function transcribePart(
     form.append("chunkIndex", String(index))
     form.append("chunkCount", String(audio.parts.length))
     if (options.context) form.append("context", options.context.slice(-600))
+    if (options.runId) form.append("runId", options.runId)
     return form
   }
 

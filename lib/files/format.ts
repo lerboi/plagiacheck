@@ -10,7 +10,9 @@ export function formatBytes(bytes: number): string {
     value /= 1024
     unit++
   }
-  return `${value >= 100 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`
+  // 50 MB rather than 50.0 MB; one decimal only when it adds information.
+  const shown = value >= 100 || Number.isInteger(value) ? String(Math.round(value)) : value.toFixed(1)
+  return `${shown} ${units[unit]}`
 }
 
 /** "report.final.pdf" -> "report.final" */

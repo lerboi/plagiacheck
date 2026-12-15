@@ -175,6 +175,7 @@ export function AudioSourcePanel({
   const resultsRef = useRef<(PartTranscript | null)[]>([])
   const abortRef = useRef<AbortController | null>(null)
   const prepTokenRef = useRef(0)
+  const runIdRef = useRef("")
   const sourceRef = useRef<Source | null>(null)
   sourceRef.current = source
   const settingsRef = useRef(settings)
@@ -349,8 +350,9 @@ export function AudioSourcePanel({
       return
     }
     setNeedSignIn(false)
-    if (!resume || resultsRef.current.length !== audio.parts.length) {
+    if (!resume || resultsRef.current.length !== audio.parts.length || !runIdRef.current) {
       resultsRef.current = new Array<PartTranscript | null>(audio.parts.length).fill(null)
+      runIdRef.current = Math.random().toString(36).slice(2, 12)
     }
     const first = resultsRef.current.findIndex((r) => r === null)
     if (first < 0) return
@@ -379,6 +381,7 @@ export function AudioSourcePanel({
       try {
         const result = await transcribePart(audio, i, settingsRef.current, {
           context: previous?.text ? previous.text.slice(-400) : undefined,
+          runId: runIdRef.current,
           signal: controller.signal,
         })
         resultsRef.current[i] = result
@@ -745,7 +748,7 @@ function RecorderView({
 
         <p className="font-mono text-2xl tabular-nums tracking-tight" aria-label={`Recorded ${Math.floor(elapsedMs / 1000)} seconds`}>
           {formatClock(elapsedMs / 1000)}
-          <span className="ml-2 text-xs text-muted-foreground">/ {limitMin}:00</span>
+          <span className="ml-2 text-xs text-muted-foreground">/ {limitMin} min</span>
         </p>
 
         <Waveform level={level} active={status === "recording"} />
